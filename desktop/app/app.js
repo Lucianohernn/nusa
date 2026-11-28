@@ -12,6 +12,9 @@ const pad = (n) => String(n).padStart(2, '0');
 const clock = (sec) => { const s = Math.max(0, Math.floor(sec)); return s >= 3600 ? `${Math.floor(s / 3600)}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}` : `${Math.floor(s / 60)}:${pad(s % 60)}`; };
 const hhmm = (d, tz) => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', ...(tz ? { timeZone: tz } : {}) }).format(d);
 const isWin = window.nusa?.platform === 'win32';
+// Idiomas (lib/i18n.js): L(clave en inglés, variables) devuelve el texto en el idioma elegido
+const L = (k, v) => I18n.t(k, v);
+const locale = () => I18n.locale();
 
 /* ================= tema ================= */
 // Tema bawaan doang — nggak ada impor/kustom dari file. Tiap tema cuma nimpa CSS variable.
@@ -178,7 +181,7 @@ function build(p) {
       <span class="eq ${m.playing ? 'on' : ''}"><i></i><i></i><i></i><i></i></span>${S.timer ? ringSVG('timer') : ''}`;
   }
   if (p === 'timer') return `${IC.timer}<span class="t"></span><span class="mono" style="color:#ff9f0a" data-live="timerLeft"></span>`;
-  if (p === 'focus') return `<span data-live="focusRing"></span><span class="t">${esc(S.focus.phase === 'focus' ? S.focus.title || 'Focus' : 'Break')}</span><span class="mono" data-live="focusLeft" style="color:${S.focus.phase === 'focus' ? 'var(--mint)' : 'var(--rest)'}"></span>`;
+  if (p === 'focus') return `<span data-live="focusRing"></span><span class="t">${esc(S.focus.phase === 'focus' ? S.focus.title || L('Focus') : L('Break'))}</span><span class="mono" data-live="focusLeft" style="color:${S.focus.phase === 'focus' ? 'var(--mint)' : 'var(--rest)'}"></span>`;
   return `<span data-live="idle"></span>`;
 }
 
@@ -211,28 +214,28 @@ function flashHTML(f) {
       return `${S.media?.art ? `<img class="badge" src="${esc(S.media.art)}" style="border-radius:9px;object-fit:cover" alt="">` : `<span class="badge">${IC.music}</span>`}
         <span class="txt"><b>${esc(S.media?.title)}</b><small>${esc(S.media?.artist)}</small></span><span class="eq on" style="--tint:${S.tint || '#fff'}"><i></i><i></i><i></i><i></i></span>`;
     case 'prayer':
-      return `<span class="badge">${IC.moon}</span><span class="txt"><b>${f.soon ? `${esc(f.name)} in 10 minutes` : `It’s time for ${esc(f.name)}`}</b><small>${f.soon ? 'Get ready' : 'Click to dismiss'}</small></span><span class="mono" style="font-size:16px;font-weight:600">${f.time}</span>`;
+      return `<span class="badge">${IC.moon}</span><span class="txt"><b>${f.soon ? L('{name} in 10 minutes', { name: esc(L(f.name)) }) : L('It’s time for {name}', { name: esc(L(f.name)) })}</b><small>${f.soon ? L('Get ready') : L('Click to dismiss')}</small></span><span class="mono" style="font-size:16px;font-weight:600">${f.time}</span>`;
     case 'task':
-      return `<span class="badge" style="color:var(--mint)">${IC.bell}</span><span class="txt"><b>${esc(f.title)}</b><small>Reminder · ${esc(f.time)}</small></span>
-        <button class="cbtn" data-act="taskSnooze" data-id="${f.id}" title="Snooze 10 minutes">${IC.clock}</button><button class="cbtn mint" data-act="taskDone" data-id="${f.id}" title="Mark as done">${IC.check}</button>`;
+      return `<span class="badge" style="color:var(--mint)">${IC.bell}</span><span class="txt"><b>${esc(f.title)}</b><small>${L('Reminder · {time}', { time: esc(f.time) })}</small></span>
+        <button class="cbtn" data-act="taskSnooze" data-id="${f.id}" title="${L('Snooze 10 minutes')}">${IC.clock}</button><button class="cbtn mint" data-act="taskDone" data-id="${f.id}" title="${L('Mark as done')}">${IC.check}</button>`;
     case 'rain':
-      return `<span class="badge" style="color:#73bfff">${IC.umbrella}</span><span class="txt"><b>Rain likely around ${f.time}</b><small>${f.chance}% chance · bring an umbrella</small></span>`;
+      return `<span class="badge" style="color:#73bfff">${IC.umbrella}</span><span class="txt"><b>${L('Rain likely around {time}', { time: f.time })}</b><small>${L('{chance}% chance · bring an umbrella', { chance: f.chance })}</small></span>`;
     case 'focusEnd':
       return `<span class="badge" style="color:${f.rest ? 'var(--rest)' : 'var(--mint)'}">${f.rest ? IC.cup : IC.target}</span>
-        <span class="txt"><b>${f.rest ? 'Break’s over' : 'Focus session done'}</b><small>${f.rest ? 'Ready for another round?' : `${focusToday()} today${f.title ? ' · ' + esc(f.title) : ''}`}</small></span>
-        ${f.rest ? `<button class="pill" style="background:var(--mint)" data-act="focus">${IC.target} Focus</button>` : `<button class="pill" style="background:var(--rest)" data-act="break">${IC.cup} Break</button>`}
+        <span class="txt"><b>${f.rest ? L('Break’s over') : L('Focus session done')}</b><small>${f.rest ? L('Ready for another round?') : `${L('{n} today', { n: focusToday() })}${f.title ? ' · ' + esc(f.title) : ''}`}</small></span>
+        ${f.rest ? `<button class="pill" style="background:var(--mint)" data-act="focus">${IC.target} ${L('Focus')}</button>` : `<button class="pill" style="background:var(--rest)" data-act="break">${IC.cup} ${L('Break')}</button>`}
         <button class="cbtn" data-act="dismiss">${IC.x}</button>`;
     case 'charging': {
       const mins = S.battery?.toFull;
-      const detail = mins > 0 ? (mins >= 60 ? `${Math.floor(mins / 60)} hr ${mins % 60} min until full` : `${mins} min until full`) : 'Connected to power';
-      return `<span class="batt"><i id="battFill"></i>${IC.bolt}</span><span class="txt"><b>Charging</b><small>${detail}</small></span><span class="big mono">${f.percent}%</span>`;
+      const detail = mins > 0 ? (mins >= 60 ? L('{h} hr {m} min until full', { h: Math.floor(mins / 60), m: mins % 60 }) : L('{m} min until full', { m: mins })) : L('Connected to power');
+      return `<span class="batt"><i id="battFill"></i>${IC.bolt}</span><span class="txt"><b>${L('Charging')}</b><small>${detail}</small></span><span class="big mono">${f.percent}%</span>`;
     }
     case 'device':
-      return `<span class="badge">${IC.headphones}</span><span class="txt"><b>${esc(f.name)}</b><small class="mono">${esc(f.detail)}</small></span><span style="color:var(--green);font-size:16px">${IC.check}</span>`;
+      return `<span class="badge">${IC.headphones}</span><span class="txt"><b>${esc(f.name)}</b><small class="mono">${esc(L(f.detail))}</small></span><span style="color:var(--green);font-size:16px">${IC.check}</span>`;
     case 'volume': return `<span data-live="volFlash" style="display:contents"></span>`;
-    case 'low': return smallRow(IC.battLow, 'var(--late)', 'Low battery', `${f.percent}%`, 'var(--late)');
-    case 'unplug': return smallRow(IC.plug, 'var(--dim)', 'Charger removed', `${f.percent}%`, '#fff');
-    case 'done': return smallRow(IC.timer, '#ff9f0a', 'Time’s up', '', '#ff9f0a');
+    case 'low': return smallRow(IC.battLow, 'var(--late)', L('Low battery'), `${f.percent}%`, 'var(--late)');
+    case 'unplug': return smallRow(IC.plug, 'var(--dim)', L('Charger removed'), `${f.percent}%`, '#fff');
+    case 'done': return smallRow(IC.timer, '#ff9f0a', L('Time’s up'), '', '#ff9f0a');
   }
   return '';
 }
@@ -247,7 +250,7 @@ function volFlashHTML() {
   if (f?.kind !== 'volume') return '';
   return `<span style="display:inline-flex;width:18px;justify-content:center">${spkIcon({ vol: f.level, muted: f.muted })}</span>
     <span class="vbar"><i style="width:${(f.muted ? 0 : f.level) * 100}%"></i></span>
-    <span class="mono" style="width:38px;text-align:right">${f.muted ? 'Muted' : Math.round(f.level * 100) + '%'}</span>`;
+    <span class="mono" style="width:38px;text-align:right">${f.muted ? L('Muted') : Math.round(f.level * 100) + '%'}</span>`;
 }
 
 function showFlash(f, seconds) {
@@ -270,20 +273,20 @@ function showFlash(f, seconds) {
 const TABS = [['home', 'Home', 'home'], ['music', 'Music', 'music'], ['tasks', 'Tasks', 'tasks'], ['tray', 'Tray', 'tray'], ['clips', 'Clips', 'clips'], ['prayer', 'Prayer', 'moon'], ['quran', 'Quran', 'book']];
 
 function panelHTML() {
-  const tabs = TABS.map(([k, label, ic]) => `<button class="tab ${S.tab === k ? 'on' : ''}" data-act="tab" data-tab="${k}" title="${label}">${IC[ic]}${S.tab === k ? `<span>${label}</span>` : ''}</button>`).join('');
+  const tabs = TABS.map(([k, label, ic]) => `<button class="tab ${S.tab === k ? 'on' : ''}" data-act="tab" data-tab="${k}" title="${L(label)}">${IC[ic]}${S.tab === k ? `<span>${L(label)}</span>` : ''}</button>`).join('');
   const timer = S.timer
-    ? `<span style="color:#ff9f0a;font-size:12px" class="mono" data-live="timerLeft"></span><button class="chip" data-act="timerStop">Stop</button>`
+    ? `<span style="color:#ff9f0a;font-size:12px" class="mono" data-live="timerLeft"></span><button class="chip" data-act="timerStop">${L('Stop')}</button>`
     : `<span style="color:var(--dim)">${IC.timer}</span>${[5, 15, 25].map((m) => `<button class="chip" data-act="timer" data-m="${m}">${m}m</button>`).join('')}`;
   const w = S.weather;
-  const wx = w ? `<button class="chip" data-act="wxMenu" title="${esc(wxLabel(w.code))} · feels ${Math.round(w.feels)}°">${IC[wxIcon(w.code, w.day)]}<span class="mono">${Math.round(w.temp)}°</span></button>` : '';
+  const wx = w ? `<button class="chip" data-act="wxMenu" title="${esc(wxLabel(w.code))} · ${L('feels {n}°', { n: Math.round(w.feels) })}">${IC[wxIcon(w.code, w.day)]}<span class="mono">${Math.round(w.temp)}°</span></button>` : '';
   const b = S.battery;
-  const batt = b ? `<span class="bicon ${b.charging ? 'chg' : b.level <= 20 ? 'low' : ''}" title="${b.level}%${b.charging ? ' · charging' : ''}"><i style="width:${Math.max(8, b.level)}%"></i>${b.charging ? IC.bolt : ''}</span>
+  const batt = b ? `<span class="bicon ${b.charging ? 'chg' : b.level <= 20 ? 'low' : ''}" title="${b.level}%${b.charging ? ' · ' + L('charging') : ''}"><i style="width:${Math.max(8, b.level)}%"></i>${b.charging ? IC.bolt : ''}</span>
     <span class="mono" style="font-size:11px;font-weight:500">${b.level}%</span>` : '';
-  const vol = S.audio ? `<span class="vol" title="${esc(S.audio.name)}"><button data-act="muteToggle" title="${S.audio.muted ? 'Unmute' : 'Mute'}">${spkIcon(S.audio)}</button>
+  const vol = S.audio ? `<span class="vol" title="${esc(S.audio.name)}"><button data-act="muteToggle" title="${S.audio.muted ? L('Unmute') : L('Mute')}">${spkIcon(S.audio)}</button>
     <span class="vtrack" id="volTrack" data-live="volLevel"></span></span><span class="sep"></span>` : '';
   return `<div class="top">${tabs}<span class="sp"></span>${vol}${timer}<span class="sep"></span>${wx}${batt}
-      <button class="ibtn ${S.pinned ? 'on' : ''}" data-act="pin" title="${S.pinned ? 'Unpin panel' : 'Keep panel open'}">${S.pinned ? IC.lock : IC.unlock}</button>
-      <button class="ibtn" data-act="gear" title="Settings">${IC.gear}</button></div>
+      <button class="ibtn ${S.pinned ? 'on' : ''}" data-act="pin" title="${S.pinned ? L('Unpin panel') : L('Keep panel open')}">${S.pinned ? IC.lock : IC.unlock}</button>
+      <button class="ibtn" data-act="gear" title="${L('Settings')}">${IC.gear}</button></div>
     <div class="body">${({ home: homeHTML, music: musicHTML, tasks: tasksHTML, tray: trayHTML, prayer: prayerHTML, quran: quranHTML, clips: clipsHTML }[S.tab] || homeHTML)()}</div>
     ${S.menu ? menuHTML() : ''}`;
 }
@@ -294,7 +297,7 @@ function panelHTML() {
 function coverHTML(m, cls = 'cover') {
   const src = m.hiArt || m.art;
   const img = src ? `<img class="${cls}" src="${esc(src)}" alt=""${m.hiArt && m.art ? ` data-fallback="${esc(m.art)}"` : ''}>` : `<span class="${cls} empty">${IC.music}</span>`;
-  return `<span class="cwrap" ${m.path || m.source ? `data-act="openSource" title="Open ${esc(m.app || 'app')}"` : ''}>${img}${m.icon ? `<img class="appic" src="${esc(m.icon)}" alt="">` : ''}</span>`;
+  return `<span class="cwrap" ${m.path || m.source ? `data-act="openSource" title="${L('Open {app}', { app: esc(m.app || L('app')) })}"` : ''}>${img}${m.icon ? `<img class="appic" src="${esc(m.icon)}" alt="">` : ''}</span>`;
 }
 
 // Sampul HD gagal dimuat (offline dll.): balik ke sampul kecil dari Windows
@@ -307,14 +310,14 @@ function homeHTML() {
   const music = m?.title
     ? `<div class="np">${coverHTML(m)}
         <div class="col" style="flex:1"><b>${esc(m.title)}</b>${m.album ? `<small>${esc(m.album)}</small>` : ''}<small>${esc(m.artist)}</small>
-        <div class="ctl"><button data-act="mprev" title="Previous">${IC.prev}</button><button class="main" data-act="mtoggle" title="Play/Pause">${m.playing ? IC.pause : IC.play}</button><button data-act="mnext" title="Next">${IC.next}</button></div>
+        <div class="ctl"><button data-act="mprev" title="${L('Previous')}">${IC.prev}</button><button class="main" data-act="mtoggle" title="${L('Play/Pause')}">${m.playing ? IC.pause : IC.play}</button><button data-act="mnext" title="${L('Next')}">${IC.next}</button></div>
         ${m.duration && !m.noTimeline ? `<div class="bar ${seekable(m) ? 'seek' : ''}" data-live="mbar"></div>` : ''}</div></div><div class="homelyr" data-live="homeLyric"></div>`
-    : `<div class="note">${IC.music}<span>Nothing playing</span></div>`;
+    : `<div class="note">${IC.music}<span>${L('Nothing playing')}</span></div>`;
   return `<div class="col" style="width:250px;justify-content:center">${music}</div><div class="vline"></div>
     <div class="col" style="flex:1">${calendarHTML()}</div><div class="vline"></div>
     <div class="col wxcol" style="width:168px;justify-content:center">
       ${S.mirror?.stream ? `<video id="mirror" autoplay muted playsinline></video>` : `<div class="col" data-live="wxCard"></div>`}
-      <button class="mirror-btn ${S.mirror?.stream ? 'on' : ''}" data-act="mirror" title="${S.mirror?.stream ? 'Close mirror' : S.mirror?.denied ? 'Camera blocked — allow it in Windows Settings › Privacy › Camera' : 'Mirror (camera)'}">${S.mirror?.stream ? IC.x : S.mirror?.denied ? IC.videoOff : IC.video}</button>
+      <button class="mirror-btn ${S.mirror?.stream ? 'on' : ''}" data-act="mirror" title="${S.mirror?.stream ? L('Close mirror') : S.mirror?.denied ? L('Camera blocked — allow it in Windows Settings › Privacy › Camera') : L('Mirror (camera)')}">${S.mirror?.stream ? IC.x : S.mirror?.denied ? IC.videoOff : IC.video}</button>
     </div>`;
 }
 
@@ -334,7 +337,7 @@ function calendarHTML() {
   const today = dayStart(new Date());
   const sel = S.calSel && +dayStart(S.calSel) ? dayStart(S.calSel) : today;
   const days = [-2, -1, 0, 1, 2, 3, 4].map((k) => new Date(+today + k * 86400000 + 3600000 * 2)).map(dayStart);
-  const fmt = (d, o) => d.toLocaleDateString('en-US', o);
+  const fmt = (d, o) => d.toLocaleDateString(locale(), o);
   return `<div class="cal-head"><b>${fmt(sel, { month: 'short' })}</b>${days.map((d) => {
     const isToday = +d === +today, isSel = +d === +sel, past = d < today;
     return `<button class="day ${isSel ? 'on' : ''} ${isToday ? 'today' : past ? 'past' : ''}" data-act="calDay" data-t="${+d}" title="${fmt(d, { weekday: 'long', month: 'long', day: 'numeric' })}">
@@ -349,32 +352,32 @@ function agendaHTML() {
   const rows = [];
   if (+sel === +today) {
     const n = Prayer.next(S.place, now);
-    if (n.date < end) rows.push({ color: 'var(--mint)', title: n.title, time: `${hhmm(n.date, S.place.tz)} · in ${mins(n.date - now)}`, at: +n.date });
+    if (n.date < end) rows.push({ color: 'var(--mint)', title: L(n.title), time: L('{time} · in {mins}', { time: hhmm(n.date, S.place.tz), mins: mins(n.date - now) }), at: +n.date });
   }
   // Event kalender Windows yang nyentuh hari ini (acara seharian / lewat tengah malam ikut kehitung)
   for (const e of S.cal.events) {
     const until = e.start + Math.max(1, e.minutes) * 60000;
     if (e.start >= end || until <= +sel) continue;
-    rows.push({ color: e.color || '#0a85ff', title: e.title || 'Untitled', time: e.allDay ? 'All day' : hhmm(new Date(e.start)), at: e.allDay ? +sel - 1 : e.start, done: !e.allDay && until < +now });
+    rows.push({ color: e.color || '#0a85ff', title: e.title || L('Untitled'), time: e.allDay ? L('All day') : hhmm(new Date(e.start)), at: e.allDay ? +sel - 1 : e.start, done: !e.allDay && until < +now });
   }
   for (const t of S.tasks) {
     if (t.done || !t.due) continue;
     const late = t.due < +now;
-    if ((t.due >= +sel && t.due < end) || (+sel === +today && late)) rows.push({ color: late ? 'var(--late)' : 'var(--rest)', title: t.title, time: late ? 'Overdue' : hhmm(new Date(t.due)), at: t.due, late });
+    if ((t.due >= +sel && t.due < end) || (+sel === +today && late)) rows.push({ color: late ? 'var(--late)' : 'var(--rest)', title: t.title, time: late ? L('Overdue') : hhmm(new Date(t.due)), at: t.due, late });
   }
   rows.sort((a, b) => a.at - b.at);
-  if (S.cal.status === 'denied' && !rows.length) return `<button class="note" data-act="calSettings" style="gap:3px">${IC.calendar}<span>Allow calendar access in Settings</span></button>`;
-  if (!rows.length) return `<div class="note" style="gap:3px">${IC.calendar}<span>${+sel === +today ? 'No more events today' : 'No events'}</span></div>`;
+  if (S.cal.status === 'denied' && !rows.length) return `<button class="note" data-act="calSettings" style="gap:3px">${IC.calendar}<span>${L('Allow calendar access in Settings')}</span></button>`;
+  if (!rows.length) return `<div class="note" style="gap:3px">${IC.calendar}<span>${+sel === +today ? L('No more events today') : L('No events')}</span></div>`;
   return rows.slice(0, 4).map((r) => `<div class="ev ${r.late ? 'late' : r.done ? 'done' : ''}"><i style="background:${r.color}"></i><span>${esc(r.title)}</span><em class="mono">${r.time}</em></div>`).join('');
 }
 
 function wxCardHTML() {
   const w = S.weather;
-  if (!w) return `<div class="note"><span>Loading weather…</span></div>`;
+  if (!w) return `<div class="note"><span>${L('Loading weather…')}</span></div>`;
   const hours = w.hours.filter((h) => h.time > Date.now()).slice(0, 4);
   return `<div class="wx" style="display:flex;align-items:center;gap:8px">${IC[wxIcon(w.code, w.day)]}<b>${Math.round(w.temp)}°</b></div>
-    <small style="color:var(--dim);font-size:11.5px">${wxLabel(w.code)} · feels ${Math.round(w.feels)}°</small>
-    <small style="color:var(--faint);font-size:11px">${esc(S.place.name)}</small>
+    <small style="color:var(--dim);font-size:11.5px">${wxLabel(w.code)} · ${L('feels {n}°', { n: Math.round(w.feels) })}</small>
+    <small style="color:var(--faint);font-size:11px">${esc(L(S.place.name))}</small>
     <div class="wx-hours">${hours.map((h) => `<div>${hhmm(new Date(h.time), S.place.tz)}${IC[wxIcon(h.code, true)]}<b class="${h.rain >= 30 ? 'wet' : ''}">${h.rain >= 30 ? h.rain + '%' : Math.round(h.temp) + '°'}</b></div>`).join('')}</div>`;
 }
 
@@ -384,28 +387,28 @@ function wxCardHTML() {
 function musicHTML() {
   const mu = S.music;
   if (!mu.online) return `<div class="col" style="flex:1">${systemPlayerHTML()}</div>`;
-  const head = `<div class="field">${IC.search}<input id="musicQ" placeholder="Search songs, artists…" value="${esc(mu.query)}" autocomplete="off" spellcheck="false"></div>`;
+  const head = `<div class="field">${IC.search}<input id="musicQ" placeholder="${L('Search songs, artists…')}" value="${esc(mu.query)}" autocomplete="off" spellcheck="false"></div>`;
   let list;
-  if (mu.query.trim() && mu.searching && !mu.results.length) list = `<div class="note"><span>Searching…</span></div>`;
+  if (mu.query.trim() && mu.searching && !mu.results.length) list = `<div class="note"><span>${L('Searching…')}</span></div>`;
   else {
     const rows = mu.query.trim() ? mu.results : mu.queue;
     list = rows.length
-      ? `<span class="label">${mu.query.trim() ? 'Results' : 'Up next'}</span><div class="scroll" style="margin-top:4px">${rows.map((s, k) => songRow(s, k, !mu.query.trim())).join('')}</div>`
-      : `<div class="note">${IC.music}<span>${mu.query.trim() ? 'No songs found.' : 'Nothing queued in Senandung yet.'}</span></div>`;
+      ? `<span class="label">${mu.query.trim() ? L('Results') : L('Up next')}</span><div class="scroll" style="margin-top:4px">${rows.map((s, k) => songRow(s, k, !mu.query.trim())).join('')}</div>`
+      : `<div class="note">${IC.music}<span>${mu.query.trim() ? L('No songs found.') : L('Nothing queued in Senandung yet.')}</span></div>`;
   }
   return `<div class="mwrap"><div class="col" style="flex:1;gap:10px">${head}${list}</div><div class="lyrwrap" id="lyrCol">${lyricsHTML()}</div></div>`;
 }
 
 function systemPlayerHTML() {
   const m = S.media;
-  if (!m?.title) return `<div class="note">${IC.music}<b>Nothing playing</b><span>Play something in Spotify, YouTube, or any music app — it’ll show up here.</span></div>`;
+  if (!m?.title) return `<div class="note">${IC.music}<b>${L('Nothing playing')}</b><span>${L('Play something in Spotify, YouTube, or any music app — it’ll show up here.')}</span></div>`;
   const timeline = m.duration && !m.noTimeline;
   const col = lyricsHTML();
   return `<div class="np big ${col ? 'haslyr' : ''}">${coverHTML(m)}
     <div class="col" style="flex:1;min-width:0">
-      ${m.app ? `<span class="label">${m.playing ? 'Playing' : 'Paused'} · ${esc(m.app)}</span>` : ''}
+      ${m.app ? `<span class="label">${m.playing ? L('Playing') : L('Paused')} · ${esc(m.app)}</span>` : ''}
       <b>${esc(m.title)}</b><small>${esc(m.artist)}</small>${m.album ? `<small>${esc(m.album)}</small>` : ''}
-      <div class="ctl"><button data-act="mprev" title="Previous">${IC.prev}</button><button class="main" data-act="mtoggle" title="Play/Pause">${m.playing ? IC.pause : IC.play}</button><button data-act="mnext" title="Next">${IC.next}</button></div>
+      <div class="ctl"><button data-act="mprev" title="${L('Previous')}">${IC.prev}</button><button class="main" data-act="mtoggle" title="${L('Play/Pause')}">${m.playing ? IC.pause : IC.play}</button><button data-act="mnext" title="${L('Next')}">${IC.next}</button></div>
       ${timeline ? `<div class="bar ${seekable(m) ? 'seek' : ''}" data-live="mbar"></div><div class="times mono" data-live="mtime"></div>` : ''}
       ${lyricsNote()}
     </div>${col}</div>`;
@@ -418,7 +421,7 @@ function songRow(s, k, queue) {
     ${art ? `<img class="cover" src="${esc(art)}" loading="lazy" alt="">` : `<span class="cover"></span>`}
     <span class="t"><b>${esc(s.title)}</b><small>${esc(s.artist)}</small></span>
     ${now ? `<span style="color:var(--mint)">${IC.wave}</span>` : ''}${s.duration ? `<span class="d">${clock(s.duration)}</span>` : ''}
-    ${queue ? '' : `<button class="small-btn hov" data-act="mqueue" data-k="${k}" title="Play next">${IC.plus}</button>`}</div>`;
+    ${queue ? '' : `<button class="small-btn hov" data-act="mqueue" data-k="${k}" title="${L('Play next')}">${IC.plus}</button>`}</div>`;
 }
 
 let musicTimer = null, searchTimer = null;
@@ -485,45 +488,45 @@ function dueText(d) {
   const now = new Date(), t = hhmm(d);
   const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const diff = Math.round((day(d) - day(now)) / 86400000);
-  if (diff === 0) return `Today ${t}`;
-  if (diff === 1) return `Tomorrow ${t}`;
-  if (diff === -1) return `Yesterday ${t}`;
-  return `${d.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short' })} · ${t}`;
+  if (diff === 0) return L('Today {time}', { time: t });
+  if (diff === 1) return L('Tomorrow {time}', { time: t });
+  if (diff === -1) return L('Yesterday {time}', { time: t });
+  return `${d.toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' })} · ${t}`;
 }
 
 function quickPicks() {
   const now = new Date();
   const tonight = new Date(now); tonight.setHours(20, 0, 0, 0);
   const tomorrow = new Date(now); tomorrow.setDate(tomorrow.getDate() + 1); tomorrow.setHours(9, 0, 0, 0);
-  return [['In 30 min', +now + 1800000], ['In 1 hour', +now + 3600000], ...(tonight - now > 3600000 ? [['Tonight 20:00', +tonight]] : []), ['Tomorrow 09:00', +tomorrow]];
+  return [[L('In 30 min'), +now + 1800000], [L('In 1 hour'), +now + 3600000], ...(tonight - now > 3600000 ? [[L('Tonight 20:00'), +tonight]] : []), [L('Tomorrow 09:00'), +tomorrow]];
 }
 
 function taskCountHTML() {
   const open = S.tasks.filter((t) => !t.done), late = open.filter((t) => t.due && t.due < Date.now()).length;
-  return `<span id="taskCount" style="font-size:11px;color:${late ? 'var(--late)' : 'var(--dim)'}">${open.length} to do${late ? ` · ${late} overdue` : ''}</span>`;
+  return `<span id="taskCount" style="font-size:11px;color:${late ? 'var(--late)' : 'var(--dim)'}">${L('{n} to do', { n: open.length })}${late ? ` · ${L('{n} overdue', { n: late })}` : ''}</span>`;
 }
 
 function tasksHTML() {
   const preview = S.taskPick?.[1] ?? TaskParser.parse(S.taskText).due;
   return `<div class="col" style="flex:1;gap:10px">
-    <div class="field"><span class="ic mint">${IC.plus}</span><input id="taskIn" placeholder="Add a task… “Rapat QC besok jam 9”" value="${esc(S.taskText)}" autocomplete="off" spellcheck="false">
+    <div class="field"><span class="ic mint">${IC.plus}</span><input id="taskIn" placeholder="${L('Add a task… “Rapat QC besok jam 9”')}" value="${esc(S.taskText)}" autocomplete="off" spellcheck="false">
       <span id="taskPreview">${S.taskText && preview ? `<span class="chip on">${IC.bell}${dueText(new Date(preview))}</span>` : ''}</span></div>
     <div class="chips">${quickPicks().map(([l, t]) => `<button class="chip ${S.taskPick?.[0] === l ? 'on' : ''}" data-act="pick" data-l="${l}" data-t="${t}">${l}</button>`).join('')}
-      <span class="sp"></span>${S.focus ? `<button class="chip on" data-act="focusStop">${S.focus.phase === 'focus' ? 'Stop focus' : 'Skip break'}</button>`
-      : `<button class="chip" data-act="focus">${IC.target} Focus 25m${focusToday() ? ` · ${focusToday()} today` : ''}</button>`}${taskCountHTML()}</div>
+      <span class="sp"></span>${S.focus ? `<button class="chip on" data-act="focusStop">${S.focus.phase === 'focus' ? L('Stop focus') : L('Skip break')}</button>`
+      : `<button class="chip" data-act="focus">${IC.target} ${L('Focus 25m')}${focusToday() ? ` · ${L('{n} today', { n: focusToday() })}` : ''}</button>`}${taskCountHTML()}</div>
     <div class="scroll" id="taskList">${taskListHTML()}</div></div>`;
 }
 
 function taskListHTML() {
-  if (!S.tasks.length) return `<div class="note">${IC.tasks}<b>Nothing to do</b><span>Type a task with a time, like “Rapat QC besok jam 9” or “Call Budi in 30 min”.</span></div>`;
+  if (!S.tasks.length) return `<div class="note">${IC.tasks}<b>${L('Nothing to do')}</b><span>${L('Type a task with a time, like “Rapat QC besok jam 9” or “Call Budi in 30 min”.')}</span></div>`;
   const now = Date.now();
   const sorted = [...S.tasks].sort((a, b) => (a.done - b.done) || ((a.due ?? Infinity) - (b.due ?? Infinity)) || (a.created - b.created));
   return sorted.map((t) => {
     const late = !t.done && t.due && t.due < now;
     return `<div class="row ${t.done ? 'done' : ''}"><button class="check ${t.done ? 'on' : ''}" data-act="taskToggle" data-id="${t.id}">${t.done ? IC.check : ''}</button>
-      <span class="t"><b>${esc(t.title)}</b></span>${t.due ? `<span class="d ${late ? 'late' : ''}">${late ? 'Overdue · ' : ''}${dueText(new Date(t.due))}</span>` : ''}
-      ${t.done ? '' : `<button class="small-btn mint hov ${S.focus?.taskId === t.id ? 'keep' : ''}" data-act="focusTask" data-id="${t.id}" title="Focus on this for 25 minutes">${IC.target}</button>`}
-      <button class="small-btn hov" data-act="taskDel" data-id="${t.id}" title="Delete">${IC.x}</button></div>`;
+      <span class="t"><b>${esc(t.title)}</b></span>${t.due ? `<span class="d ${late ? 'late' : ''}">${late ? L('Overdue · ') : ''}${dueText(new Date(t.due))}</span>` : ''}
+      ${t.done ? '' : `<button class="small-btn mint hov ${S.focus?.taskId === t.id ? 'keep' : ''}" data-act="focusTask" data-id="${t.id}" title="${L('Focus on this for 25 minutes')}">${IC.target}</button>`}
+      <button class="small-btn hov" data-act="taskDel" data-id="${t.id}" title="${L('Delete')}">${IC.x}</button></div>`;
   }).join('');
 }
 
@@ -553,17 +556,17 @@ function checkTasks() {
 function prayerHTML() {
   return `<div class="col" style="width:262px;flex-direction:row;align-items:center;gap:16px" data-live="prTop"></div>
     <div class="col" style="flex:1;margin-left:22px;gap:6px">
-      <div style="display:flex;justify-content:space-between;font-size:11px"><b>Today</b><span style="color:var(--dim)" class="mono" data-live="prMarks"></span></div>
+      <div style="display:flex;justify-content:space-between;font-size:11px"><b>${L('Today')}</b><span style="color:var(--dim)" class="mono" data-live="prMarks"></span></div>
       <div class="track" data-live="prTrack"></div>
-      <div class="chips"><button class="chip" data-act="cityMenu" title="${S.autoPlace ? 'Current location' : 'Chosen city'}">${S.autoPlace ? `<span style="color:var(--mint);display:inline-flex">${IC.pin}</span>` : IC.pin} ${S.autoPlace && S.locating && !LS.get('autoPlace', null) ? 'Locating…' : esc(S.place.name)} · ${S.place.zone}</button>
-        <span class="chip">${qiblaArrow()} Qibla ${Math.round(Prayer.qibla(S.place).deg)}° ${Prayer.qibla(S.place).point}</span>
-        <button class="chip" data-act="tab" data-tab="quran">${IC.book} Quran</button><span class="sp"></span>
-        <button class="chip" data-act="soundMenu">${IC.speaker} ${{ adzan: 'Adzan', tone: 'Tone', silent: 'Silent' }[S.sound]} ${IC.chevron}</button></div>
+      <div class="chips"><button class="chip" data-act="cityMenu" title="${S.autoPlace ? L('Current location') : L('Chosen city')}">${S.autoPlace ? `<span style="color:var(--mint);display:inline-flex">${IC.pin}</span>` : IC.pin} ${S.autoPlace && S.locating && !LS.get('autoPlace', null) ? L('Locating…') : esc(L(S.place.name))} · ${S.place.zone}</button>
+        <span class="chip">${qiblaArrow()} ${L('Qibla')} ${Math.round(Prayer.qibla(S.place).deg)}° ${I18n.compass(Prayer.qibla(S.place).point)}</span>
+        <button class="chip" data-act="tab" data-tab="quran">${IC.book} ${L('Quran')}</button><span class="sp"></span>
+        <button class="chip" data-act="soundMenu">${IC.speaker} ${L({ adzan: 'Adzan', tone: 'Tone', silent: 'Silent' }[S.sound])} ${IC.chevron}</button></div>
     </div>`;
 }
 
 const qiblaArrow = () => `<span style="display:inline-grid;rotate:${Prayer.qibla(S.place).deg}deg">${IC.north}</span>`;
-const mins = (ms) => { const m = Math.ceil(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)} hr ${m % 60} min` : `${m} min`; };
+const mins = (ms) => { const m = Math.ceil(ms / 60000); return m >= 60 ? L('{h} hr {m} min', { h: Math.floor(m / 60), m: m % 60 }) : L('{m} min', { m }); };
 
 function lastPrayer(now) {
   const done = Prayer.times(S.place, now).filter((t) => t.prayer && t.date <= now);
@@ -575,11 +578,11 @@ function prTopHTML() {
   const now = new Date(), n = Prayer.next(S.place, now), prev = lastPrayer(now);
   const frac = Math.max(0, Math.min(1, (now - prev) / (n.date - prev)));
   const C = 2 * Math.PI * 38, left = (n.date - now) / 1000;
-  const hijri = new Intl.DateTimeFormat('en-US-u-ca-islamic-umalqura', { day: 'numeric', month: 'long', year: 'numeric' }).format(now);
+  const hijri = new Intl.DateTimeFormat(`${locale()}-u-ca-islamic-umalqura`, { day: 'numeric', month: 'long', year: 'numeric' }).format(now);
   return `<div class="pr-ring"><svg viewBox="0 0 84 84"><circle cx="42" cy="42" r="38" stroke="rgba(255,255,255,.1)"/><circle cx="42" cy="42" r="38" stroke="var(--mint)" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - frac)}"/></svg>
-    <div><b>${clock(left)}</b><small>left</small></div></div>
-    <div class="col" style="gap:2px"><span class="label">Up next</span><span class="pr-next">${n.title}</span>
-    <span class="mono" style="color:var(--dim);font-size:12px">${hhmm(n.date, S.place.tz)} · in ${mins(n.date - now)}</span>
+    <div><b>${clock(left)}</b><small>${L('left')}</small></div></div>
+    <div class="col" style="gap:2px"><span class="label">${L('Up next')}</span><span class="pr-next">${L(n.title)}</span>
+    <span class="mono" style="color:var(--dim);font-size:12px">${L('{time} · in {mins}', { time: hhmm(n.date, S.place.tz), mins: mins(n.date - now) })}</span>
     <span style="color:var(--faint);font-size:11px;margin-top:4px">${hijri.replace(/ AH$/, '')} AH</span></div>`;
 }
 
@@ -590,7 +593,7 @@ function prTrackHTML() {
   return `<div class="ln"><i style="width:calc((100%) * ${Math.max(0, Math.min(1, (now - start) / (end - start)))})"></i></div>
     ${five.map((t, i) => {
       const cls = +t.date === +n.date ? 'next' : t.date <= now ? 'past' : '';
-      return `<span class="dot ${cls}" style="left:${x(t.date)}"></span><span class="lbl ${cls}" style="left:${x(t.date)};top:${i % 2 ? 0 : 48}px">${t.title}<b>${hhmm(t.date, S.place.tz)}</b></span>`;
+      return `<span class="dot ${cls}" style="left:${x(t.date)}"></span><span class="lbl ${cls}" style="left:${x(t.date)};top:${i % 2 ? 0 : 48}px">${L(t.title)}<b>${hhmm(t.date, S.place.tz)}</b></span>`;
     }).join('')}<span class="now" style="left:${x(now)}"></span>`;
 }
 
@@ -667,26 +670,26 @@ async function loadQuran() {
 
 function quranHTML() {
   const b = S.q.book;
-  if (!b) { loadQuran(); return `<div class="note"><span>Loading Quran…</span></div>`; }
+  if (!b) { loadQuran(); return `<div class="note"><span>${L('Loading Quran…')}</span></div>`; }
   const s = b.surahs[S.q.surah - 1];
   const mark = S.q.mark;
   const markS = mark && b.surahs[mark.s - 1];
   const tr = S.q.english ? 2 : 1;
   return `<div class="col" style="flex:1;gap:8px;--qfont:'${S.q.font}'">
     <div class="chips"><button class="surah" data-act="surahMenu"><em>${s.n}</em>${esc(s.tr)} ${IC.chevron}</button>
-      <span style="color:var(--dim);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(s.en)} · ${s.v.length} verses · ${s.t === 'Meccan' ? 'Makkah' : 'Madinah'}</span><span class="sp"></span>
+      <span style="color:var(--dim);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(s.en)} · ${L('{n} verses', { n: s.v.length })} · ${L(s.t === 'Meccan' ? 'Makkah' : 'Madinah')}</span><span class="sp"></span>
       ${markS ? `<button class="chip" data-act="goMark">${IC.bookmark} ${esc(markS.tr)} ${mark.a}</button>` : ''}
       <span style="font-family:var(--qfont);font-size:22px;white-space:nowrap">${esc(s.ar)}</span>
-      <button class="cbtn mint" data-act="recite" title="Listen">${S.reciting && !$('#recite').paused ? IC.pause : IC.play}</button>
-      ${S.reciting ? `<button class="cbtn" data-act="reciteStop" title="Stop">${IC.stop}</button>` : ''}
-      <button class="cbtn" data-act="qMenu" title="Font & reciter" style="font-weight:700;font-size:12px">Aa</button>
+      <button class="cbtn mint" data-act="recite" title="${L('Listen')}">${S.reciting && !$('#recite').paused ? IC.pause : IC.play}</button>
+      ${S.reciting ? `<button class="cbtn" data-act="reciteStop" title="${L('Stop')}">${IC.stop}</button>` : ''}
+      <button class="cbtn" data-act="qMenu" title="${L('Font & reciter')}" style="font-weight:700;font-size:12px">Aa</button>
       <button class="chip ${S.q.english ? '' : 'on'}" data-act="qLang" data-en="0">ID</button><button class="chip ${S.q.english ? 'on' : ''}" data-act="qLang" data-en="1">EN</button>
       <button class="cbtn" data-act="surahGo" data-d="-1" ${s.n === 1 ? 'disabled style="opacity:.3"' : ''}>${IC.left}</button><button class="cbtn" data-act="surahGo" data-d="1" ${s.n === 114 ? 'disabled style="opacity:.3"' : ''}>${IC.right}</button></div>
     <div class="scroll" id="qScroll">${s.n !== 1 && s.n !== 9 ? `<div class="bism" id="ayah-0">${esc(b.bismillah)}</div>` : ''}
       ${s.v.map((v, i) => {
         const n = i + 1, marked = mark && mark.s === s.n && mark.a === n, live = S.reciting && S.reciting.s === s.n && S.reciting.a === n;
-        return `<div class="ayah ${marked ? 'mark' : ''} ${live ? 'live' : ''}" id="ayah-${n}" data-act="mark" data-a="${n}" title="Click to mark as last read">
-          <div class="num"><span>${marked ? IC.bookmark : n}</span><button data-act="reciteFrom" data-a="${n}" title="Listen from this verse">${live ? IC.wave : IC.play}</button></div>
+        return `<div class="ayah ${marked ? 'mark' : ''} ${live ? 'live' : ''}" id="ayah-${n}" data-act="mark" data-a="${n}" title="${L('Click to mark as last read')}">
+          <div class="num"><span>${marked ? IC.bookmark : n}</span><button data-act="reciteFrom" data-a="${n}" title="${L('Listen from this verse')}">${live ? IC.wave : IC.play}</button></div>
           <div style="flex:1"><div class="ar">${esc(v[0])}</div><div class="tr">${esc(v[tr])}</div></div></div>`;
       }).join('')}</div></div>`;
 }
@@ -719,8 +722,8 @@ $('#recite').addEventListener('ended', () => {
 /* ---------- Clips ---------- */
 
 function clipsHTML() {
-  if (!S.clips.length) return `<div class="note">${IC.clips}<span>Text you copy will appear here</span></div>`;
-  return `<div class="cards" style="flex:1">${S.clips.map((c, i) => `<button class="card ${S.copied === i ? 'ok' : ''}" data-act="copy" data-i="${i}"><p>${esc(c.trim())}</p><small>${S.copied === i ? 'Copied' : c.length + ' characters'}</small></button>`).join('')}</div>`;
+  if (!S.clips.length) return `<div class="note">${IC.clips}<span>${L('Text you copy will appear here')}</span></div>`;
+  return `<div class="cards" style="flex:1">${S.clips.map((c, i) => `<button class="card ${S.copied === i ? 'ok' : ''}" data-act="copy" data-i="${i}"><p>${esc(c.trim())}</p><small>${S.copied === i ? L('Copied') : L('{n} characters', { n: c.length })}</small></button>`).join('')}</div>`;
 }
 
 /* ---------- Rak (Tray): file yang ditaruh buat nanti ---------- */
@@ -732,13 +735,13 @@ function trayHTML() {
   const inner = items.length
     ? `<div class="shelf">${items.map((p, i) => {
         const f = S.files[p];
-        return `<div class="sitem" draggable="true" data-act="fileOpen" data-i="${i}" title="${esc(p)}\nClick to open · drag out to use">
+        return `<div class="sitem" draggable="true" data-act="fileOpen" data-i="${i}" title="${esc(p)}\n${L('Click to open · drag out to use')}">
           ${f?.icon ? `<img src="${esc(f.icon)}" alt="">` : `<span class="ph">${IC.clips}</span>`}<small>${esc(midTrim(f?.name || p.split(/[\\/]/).pop()))}</small>
-          <button class="rm" data-act="fileRemove" data-i="${i}" title="Remove from Tray">${IC.xCircle}</button></div>`;
+          <button class="rm" data-act="fileRemove" data-i="${i}" title="${L('Remove from Tray')}">${IC.xCircle}</button></div>`;
       }).join('')}</div>
-      <div class="shelf-side"><button class="sbtn" data-act="fileShow" title="Show the last file in its folder">${IC.clips}<span>Show</span></button>
-        <button class="sbtn" data-act="trayClear" title="Remove everything from Tray">${IC.x}<span>Clear</span></button></div>`
-    : `<div class="note">${IC.trayIn}<span>Drop files here to keep them for later</span></div>`;
+      <div class="shelf-side"><button class="sbtn" data-act="fileShow" title="${L('Show the last file in its folder')}">${IC.clips}<span>${L('Show')}</span></button>
+        <button class="sbtn" data-act="trayClear" title="${L('Remove everything from Tray')}">${IC.x}<span>${L('Clear|tray')}</span></button></div>`
+    : `<div class="note">${IC.trayIn}<span>${L('Drop files here to keep them for later')}</span></div>`;
   return `<div class="drop ${S.dropping ? 'on' : ''}">${inner}</div>`;
 }
 
@@ -776,19 +779,21 @@ function menuHTML() {
   const m = S.menu;
   const item = (label, act, data, on) => `<button class="${on ? 'on' : ''}" data-act="${act}" ${Object.entries(data).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ')}>${esc(label)}</button>`;
   let body = '';
-  if (m.type === 'city') body = item(S.autoPlace ? `Current location · ${S.locating ? 'locating…' : S.place.name}` : 'Current location', 'cityAuto', {}, S.autoPlace)
-    + `<div class="h">Cities</div>` + Prayer.CITIES.map((c) => item(`${c.name} · ${c.zone}`, 'city', { c: c.name }, !S.autoPlace && c.name === S.place.name)).join('');
-  if (m.type === 'sound') body = [['adzan', 'Adzan'], ['tone', 'Tone'], ['silent', 'Silent']].map(([k, l]) => item(l, 'sound', { s: k }, S.sound === k)).join('')
-    + `<div class="h"></div>` + item('Remind me 10 minutes before', 'soonToggle', {}, S.soon) + item('Stop sound', 'soundStop', {}, false);
+  if (m.type === 'city') body = item(S.autoPlace ? (S.locating ? L('Current location · locating…') : L('Current location · {name}', { name: L(S.place.name) })) : L('Current location'), 'cityAuto', {}, S.autoPlace)
+    + `<div class="h">${L('Cities')}</div>` + Prayer.CITIES.map((c) => item(`${c.name} · ${c.zone}`, 'city', { c: c.name }, !S.autoPlace && c.name === S.place.name)).join('');
+  if (m.type === 'sound') body = [['adzan', 'Adzan'], ['tone', 'Tone'], ['silent', 'Silent']].map(([k, l]) => item(L(l), 'sound', { s: k }, S.sound === k)).join('')
+    + `<div class="h"></div>` + item(L('Remind me 10 minutes before'), 'soonToggle', {}, S.soon) + item(L('Stop sound'), 'soundStop', {}, false);
   if (m.type === 'surah') body = S.q.book.surahs.map((s) => item(`${s.n}. ${s.tr} · ${s.en}`, 'surah', { n: s.n }, s.n === S.q.surah)).join('');
-  if (m.type === 'q') body = `<div class="h">Arabic font</div>` + QFONTS.map((f) => item(f, 'qFont', { f }, S.q.font === f)).join('')
-    + `<div class="h">Reciter</div>` + RECITERS.map(([id, n]) => item(n, 'reciter', { r: id }, LS.get('reciter', 'ar.alafasy') === id)).join('');
-  if (m.type === 'lyrics') body = `<div class="h">Show lyrics in the notch</div>` + LYR_MODES.map(([k, l]) => item(l, 'lyrMode', { m: k }, k === S.lyrMode)).join('');
-  if (m.type === 'theme') body = BUILTIN_THEMES.map((t) => item(t.name, 'theme', { id: t.id }, t.id === S.theme)).join('');
-  if (m.type === 'gear') body = item(`Theme · ${themeById(S.theme).name}`, 'themeMenu', {}, false)
-    + item(`Lyrics · ${LYR_MODES.find(([k]) => k === S.lyrMode)?.[1] || 'Off'}`, 'lyrMenu', {}, false) + `<div class="h"></div>` + item('Start at login', 'login', {}, m.login) + item('Quit Nusa', 'quit', {}, false);
-  if (m.type === 'wx' && S.weather) body = `<div class="h">${esc(S.place.name)} · ${wxLabel(S.weather.code)} · feels ${Math.round(S.weather.feels)}°</div>`
-    + S.weather.hours.filter((h) => h.time > Date.now() - 1800000).map((h) => `<button>${hhmm(new Date(h.time), S.place.tz)}  ${Math.round(h.temp)}°  rain ${h.rain}%</button>`).join('') + `<div class="h">Data: Open-Meteo</div>`;
+  if (m.type === 'q') body = `<div class="h">${L('Arabic font')}</div>` + QFONTS.map((f) => item(f, 'qFont', { f }, S.q.font === f)).join('')
+    + `<div class="h">${L('Reciter')}</div>` + RECITERS.map(([id, n]) => item(n, 'reciter', { r: id }, LS.get('reciter', 'ar.alafasy') === id)).join('');
+  if (m.type === 'lyrics') body = `<div class="h">${L('Show lyrics in the notch')}</div>` + LYR_MODES.map(([k, l]) => item(L(l), 'lyrMode', { m: k }, k === S.lyrMode)).join('');
+  if (m.type === 'theme') body = BUILTIN_THEMES.map((t) => item(L(t.name), 'theme', { id: t.id }, t.id === S.theme)).join('');
+  if (m.type === 'lang') body = Object.entries(I18n.LANGS).map(([k, name]) => item(name, 'lang', { l: k }, k === I18n.lang)).join('');
+  if (m.type === 'gear') body = item(L('Theme · {name}', { name: L(themeById(S.theme).name) }), 'themeMenu', {}, false)
+    + item(L('Lyrics · {mode}', { mode: L(LYR_MODES.find(([k]) => k === S.lyrMode)?.[1] || 'Off') }), 'lyrMenu', {}, false)
+    + item(L('Language · {name}', { name: I18n.LANGS[I18n.lang] }), 'langMenu', {}, false) + `<div class="h"></div>` + item(L('Start at login'), 'login', {}, m.login) + item(L('Quit Nusa'), 'quit', {}, false);
+  if (m.type === 'wx' && S.weather) body = `<div class="h">${esc(L(S.place.name))} · ${wxLabel(S.weather.code)} · ${L('feels {n}°', { n: Math.round(S.weather.feels) })}</div>`
+    + S.weather.hours.filter((h) => h.time > Date.now() - 1800000).map((h) => `<button>${hhmm(new Date(h.time), S.place.tz)}  ${Math.round(h.temp)}°  ${L('rain {n}%', { n: h.rain })}</button>`).join('') + `<div class="h">${L('Data: Open-Meteo')}</div>`;
   return `<div class="menu" style="left:${m.x}px;top:${m.y}px">${body}</div>`;
 }
 
@@ -806,8 +811,9 @@ function openMenu(type, el, extra = {}) {
 
 const wxIcon = (c, day) => c === 0 ? (day ? 'sun' : 'moonStar') : c <= 2 ? (day ? 'cloudSun' : 'cloud') : c === 3 ? 'cloud' : c === 45 || c === 48 ? 'fog'
   : c >= 95 ? 'storm' : (c >= 51 && c <= 67) || (c >= 80 && c <= 82) ? 'rain' : 'cloud';
-const wxLabel = (c) => c === 0 ? 'Clear' : c === 1 ? 'Mostly clear' : c === 2 ? 'Partly cloudy' : c === 3 ? 'Cloudy' : c === 45 || c === 48 ? 'Fog'
+const wxLabelEn = (c) => c === 0 ? 'Clear' : c === 1 ? 'Mostly clear' : c === 2 ? 'Partly cloudy' : c === 3 ? 'Cloudy' : c === 45 || c === 48 ? 'Fog'
   : c >= 51 && c <= 57 ? 'Drizzle' : [65, 66, 67, 82].includes(c) ? 'Heavy rain' : (c >= 61 && c <= 81) ? 'Rain' : c >= 95 ? 'Thunderstorm' : 'Cloudy';
+const wxLabel = (c) => L(wxLabelEn(c));
 const isRain = (c) => (c >= 51 && c <= 67) || (c >= 80 && c <= 82) || c >= 95;
 let lastRain = 0;
 
@@ -932,8 +938,8 @@ function lyricHTML() {
 /** Keterangan kecil di bawah pemutar kalau nggak ada kolom lirik. */
 function lyricsNote() {
   const l = lyrNow();
-  const text = !l ? '' : l.state === 'loading' ? 'Finding lyrics…' : l.state === 'none' ? 'No lyrics found' : l.state === 'error' ? 'Couldn’t load lyrics'
-    : l.instrumental ? 'Instrumental' : '';
+  const text = !l ? '' : l.state === 'loading' ? L('Finding lyrics…') : l.state === 'none' ? L('No lyrics found') : l.state === 'error' ? L('Couldn’t load lyrics')
+    : l.instrumental ? L('Instrumental') : '';
   return text ? `<small class="lyr-note">${text}</small>` : '';
 }
 
@@ -947,9 +953,9 @@ function lyricsHTML() {
   const rows = lines
     ? lines.map((x, i) => !x.text && (lines[i + 1]?.t ?? Infinity) - x.t < LYR_GAP ? `<p class="gap"></p>` : `<p dir="auto" data-i="${i}"${seek ? ` data-act="lyrSeek" data-t="${x.t}"` : ''}>${esc(x.text) || '♪'}</p>`).join('')
     : (l.plain || l.synced.map((x) => x.text).join('\n')).split('\n').map((x) => `<p dir="auto">${esc(x) || '&nbsp;'}</p>`).join('');
-  const sync = lines ? `<button class="small-btn" data-act="lyrSync" data-d="-0.25" title="Lyrics too early">−</button>
-    <span class="mono lyr-off">${shift > 0 ? '+' : ''}${shift ? shift + 's' : 'In sync'}</span><button class="small-btn" data-act="lyrSync" data-d="0.25" title="Lyrics too late">+</button>` : '<span class="lyr-off">Not synced</span>';
-  return `<div class="vline"></div><div class="col lyrcol"><div class="lyr-head"><span class="label">Lyrics</span><span class="sp"></span>${sync}</div>
+  const sync = lines ? `<button class="small-btn" data-act="lyrSync" data-d="-0.25" title="${L('Lyrics too early')}">−</button>
+    <span class="mono lyr-off">${shift > 0 ? '+' : ''}${shift ? shift + 's' : L('In sync')}</span><button class="small-btn" data-act="lyrSync" data-d="0.25" title="${L('Lyrics too late')}">+</button>` : `<span class="lyr-off">${L('Not synced')}</span>`;
+  return `<div class="vline"></div><div class="col lyrcol"><div class="lyr-head"><span class="label">${L('Lyrics')}</span><span class="sp"></span>${sync}</div>
     <div class="scroll lyr-list ${lines ? 'sync' : ''} ${seek ? 'seek' : ''}" id="lyr">${rows}</div></div>`;
 }
 
@@ -991,7 +997,7 @@ const LIVE = {
   volFlash: volFlashHTML, lyric: lyricHTML,
   homeLyric: () => { const l = lyrLines() && lyrIdx >= 0 ? lyricLine() : null; return l ? `<span data-i="${l.i}" dir="auto">${esc(l.text)}</span>` : ''; },
   agenda: agendaHTML, wxCard: wxCardHTML, prTop: prTopHTML, prTrack: prTrackHTML,
-  prMarks: () => { const t = Prayer.times(S.place, new Date()); return `Imsak ${hhmm(t[0].date, S.place.tz)} · Sunrise ${hhmm(t[2].date, S.place.tz)}`; },
+  prMarks: () => { const t = Prayer.times(S.place, new Date()); return L('Imsak {a} · Sunrise {b}', { a: hhmm(t[0].date, S.place.tz), b: hhmm(t[2].date, S.place.tz) }); },
 };
 
 const mediaPos = () => { const m = S.media; return (m?.position || 0) + (m?.playing ? (Date.now() - m.at) / 1000 : 0); };
@@ -1014,7 +1020,7 @@ function idleHTML() {
   if (k === 'wx') return `<span${anim}>${IC[wxIcon(S.weather.code, S.weather.day)]}<span class="mono">${Math.round(S.weather.temp)}°</span></span>`;
   if (k === 'clock') return `<span${anim}><span style="color:var(--dim)">${IC.clock}</span><span class="mono">${hhmm(new Date())}</span></span>`;
   const n = Prayer.next(S.place, new Date());
-  return `<span${anim}><span style="color:var(--mint)">${IC.moonStar}</span><span class="mono">${n.title} ${hhmm(n.date, S.place.tz)}</span></span>`;
+  return `<span${anim}><span style="color:var(--mint)">${IC.moonStar}</span><span class="mono">${L(n.title)} ${hhmm(n.date, S.place.tz)}</span></span>`;
 }
 
 /* ================= kejadian ================= */
@@ -1256,10 +1262,12 @@ document.addEventListener('click', (e) => {
       const v = Math.max(-10, Math.min(10, lyrShift() + +d.d));
       S.lyrOffset = { ...S.lyrOffset, [lyrApp()]: v };
       LS.set('lyrOffset', S.lyrOffset);
-      const o = $('.lyr-off'); if (o) o.textContent = v ? `${v > 0 ? '+' : ''}${v}s` : 'In sync';
+      const o = $('.lyr-off'); if (o) o.textContent = v ? `${v > 0 ? '+' : ''}${v}s` : L('In sync');
       lyrTick();
     },
     themeMenu: () => openMenu('theme', el),
+    langMenu: () => openMenu('lang', el),
+    lang: () => { I18n.set(d.l); nusa.setLang(I18n.lang); S.menu = null; S.taskPick = null; render(true); },
     theme: () => { S.theme = d.id; LS.set('theme', d.id); applyTheme(); S.menu = null; render(true); },
     timer: () => startTimer(+d.m), timerStop: () => { clearTimeout(timerDone); S.timer = null; render(true); },
     wxMenu: () => openMenu('wx', el),
@@ -1332,6 +1340,7 @@ navigator.getBattery?.().then((b) => {
   b.addEventListener('chargingtimechange', read);
 });
 applyTheme();
+nusa.setLang(I18n.lang);
 loadShelf();
 loadCalendar();
 setInterval(loadCalendar, 5 * 60000);
@@ -1348,4 +1357,4 @@ render(true);
 nusa.lyrics(S.lyrMode !== 'off');
 
 // Pengait buat tes otomatis (dipakai mode potret pas development)
-window.__nusa = { S, render, showFlash, startFocus, startTimer, recite, loadQuran, applyTheme, BUILTIN_THEMES, lyrTick, lyricLine };
+window.__nusa = { S, I18n, render, showFlash, startFocus, startTimer, recite, loadQuran, applyTheme, BUILTIN_THEMES, lyrTick, lyricLine };

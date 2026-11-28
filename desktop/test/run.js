@@ -37,7 +37,7 @@ ok('zona ngaco → aman', Prayer.place({ name: 'X', lat: 1, lon: 2, tz: 'Not/AZo
 
 // Pembaca tugas: "sekarang" = Minggu 8 Nov 2026 17:30 (jam lokal mesin tes)
 const now = new Date(2026, 10, 8, 17, 30);
-const fmt = (d) => d ? `${['Sun', 'Mon', 'Tue'][d.getDay()]} ${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` : '-';
+const fmt = (d) => d ? `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()]} ${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` : '-';
 for (const [input, title, due] of [
   ['meeting besok jam 2 siang', 'meeting', 'Mon 9 14:00'], ['Rapat QC besok jam 9', 'Rapat QC', 'Mon 9 09:00'],
   ['minum obat 30 menit lagi', 'minum obat', 'Sun 8 18:00'], ['telpon ibu nanti malam', 'telpon ibu', 'Sun 8 20:00'],
@@ -46,9 +46,35 @@ for (const [input, title, due] of [
   ['beresin laporan', 'beresin laporan', '-'], ['Call Budi tomorrow at 9am', 'Call Budi', 'Mon 9 09:00'],
   ['Submit report in 2 hours', 'Submit report', 'Sun 8 19:30'], ['Rekap journal untuk 1 jam lagi', 'Rekap journal', 'Sun 8 18:30'],
   ['cek email dalam 30 menit', 'cek email', 'Sun 8 18:00'], ['Gym tonight', 'Gym', 'Sun 8 20:00'],
+  // Español
+  ['reunión mañana a las 9', 'reunión', 'Mon 9 09:00'], ['llamar a Juan en 30 minutos', 'llamar a Juan', 'Sun 8 18:00'],
+  ['pagar la luz hoy a las 20', 'pagar la luz', 'Sun 8 20:00'], ['cena esta noche', 'cena', 'Sun 8 20:00'],
+  ['dentista el viernes a las 10 de la mañana', 'dentista', 'Fri 13 10:00'], ['comprar pan mañana por la tarde', 'comprar pan', 'Mon 9 16:00'],
+  ['estudiar a las 9 y media de la noche', 'estudiar', 'Sun 8 21:30'], ['médico pasado mañana a las 15:30', 'médico', 'Tue 10 15:30'],
+  ['tomar pastilla en una hora', 'tomar pastilla', 'Sun 8 18:30'], ['entregar informe dentro de 2 horas', 'entregar informe', 'Sun 8 19:30'],
+  ['regar las plantas', 'regar las plantas', '-'], ['clase de inglés el lunes a las dos de la tarde', 'clase de inglés', 'Mon 9 14:00'],
+  ['reunión a las 10 menos cuarto', 'reunión', 'Mon 9 09:45'], ['pasear al perro al mediodía', 'pasear al perro', 'Mon 9 12:00'],
+  ['cumpleaños de Ana el domingo', 'cumpleaños de Ana', 'Sun 15 09:00'], ['mañana por la mañana gimnasio', 'gimnasio', 'Mon 9 08:00'],
+  ['llamar a mamá a las 8pm', 'llamar a mamá', 'Sun 8 20:00'], ['cita 9 de la noche', 'cita', 'Sun 8 21:00'],
 ]) {
   const r = TaskParser.parse(input, now);
   ok(`"${input}"`, r.title === title && fmt(r.due) === due, `-> "${r.title}" @ ${fmt(r.due)}`);
+}
+
+// Idiomas: cada L('...') literal de app.js debe tener su traducción al español, con los mismos {marcadores}
+require('../app/lib/i18n.js');
+{
+  const src = require('fs').readFileSync(require('path').join(__dirname, '../app/app.js'), 'utf8');
+  const keys = new Set([...src.matchAll(/\bL\('((?:[^'\\]|\\.)*)'/g)].map((m) => m[1].replace(/\\'/g, "'")));
+  const missing = [...keys].filter((k) => !(k in I18n.ES));
+  ok(`español: ${keys.size} textos de app.js traducidos`, missing.length === 0, missing.length ? '-> faltan: ' + missing.join(' | ') : '');
+  const holes = (s) => (s.match(/\{\w+\}/g) || []).sort().join();
+  const bad = Object.entries(I18n.ES).filter(([k, v]) => holes(k.replace(/\|.*$/, '')) !== holes(v));
+  ok('español: mismos {marcadores} que el inglés', bad.length === 0, bad.map(([k]) => k).join(' | '));
+  ok('idioma: sin traducción → inglés; contexto "|" no se muestra', I18n.t('Clear|tray') === 'Clear' && I18n.t('Nothing here') === 'Nothing here' && I18n.t('{n} to do', { n: 3 }) === '3 to do');
+  I18n.set('es');
+  ok('idioma: español con variables', I18n.t('{n} to do', { n: 3 }) === '3 por hacer' && I18n.t('Clear|tray') === 'Vaciar' && I18n.compass('WNW') === 'ONO');
+  I18n.set('en');
 }
 
 // Lirik (tanpa internet: server-nya dipalsuin)

@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('nusa', {
   copy: (t) => ipcRenderer.send('copy', t),
   open: (url) => ipcRenderer.send('open', url),
   focus: () => ipcRenderer.send('focus'),
+  setLang: (l) => ipcRenderer.send('lang', l),
   loginItem: (on) => ipcRenderer.invoke('login-item', on),
   contextMenu: () => ipcRenderer.send('context-menu'),
   calendar: (start, days) => ipcRenderer.invoke('calendar', start, days),

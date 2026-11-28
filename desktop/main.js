@@ -11,6 +11,12 @@ const lyrics = require('./lyrics').create((l) => send('lyrics', l));
 
 const W = 840, H = 440;
 let win = null, tray = null;
+// Idioma de los menús del sistema (la interfaz lo avisa al cambiarlo)
+let lang = 'en';
+let rebuildTray = () => {};
+const MENU_ES = { 'Open Nusa': 'Abrir Nusa', 'Start at login': 'Iniciar con el sistema', 'Quit Nusa': 'Salir de Nusa',
+  'Open at login': 'Abrir al iniciar sesión', 'Don’t open at login': 'No abrir al iniciar sesión' };
+const tr = (s) => (lang === 'es' && MENU_ES[s]) || s;
 let rect = { x: 0, y: 0, w: 0, h: 0 };
 let inside = false;
 /** Lagi minggir buat toolbar rekam layar / bar share (Windows). */
@@ -121,6 +127,7 @@ function create() {
 }
 
 ipcMain.on('rect', (_e, r) => { rect = r; });
+ipcMain.on('lang', (_e, l) => { lang = l === 'es' ? 'es' : 'en'; rebuildTray(); });
 
 // Server Senandung (tab Music): lewat proses utama biar nggak keblok CORS di halaman file://
 ipcMain.handle('senandung', (_e, method, route, body) => new Promise((resolve) => {
@@ -218,9 +225,9 @@ ipcMain.on('file-drag', async (e, p) => {
 ipcMain.on('context-menu', () => {
   const atLogin = process.platform === 'linux' ? linuxAutostart() : app.getLoginItemSettings().openAtLogin;
   Menu.buildFromTemplate([
-    { label: atLogin ? 'Don’t open at login' : 'Open at login', click: () => (process.platform === 'linux' ? linuxAutostart(!atLogin) : app.setLoginItemSettings({ openAtLogin: !atLogin })) },
+    { label: tr(atLogin ? 'Don’t open at login' : 'Open at login'), click: () => (process.platform === 'linux' ? linuxAutostart(!atLogin) : app.setLoginItemSettings({ openAtLogin: !atLogin })) },
     { type: 'separator' },
-    { label: 'Quit Nusa', click: () => app.quit() },
+    { label: tr('Quit Nusa'), click: () => app.quit() },
   ]).popup({ window: win });
 });
 ipcMain.on('copy', (_e, text) => clipboard.writeText(String(text)));
@@ -249,15 +256,16 @@ function makeTray() {
   const rebuild = async () => {
     const atLogin = process.platform === 'linux' ? linuxAutostart() : app.getLoginItemSettings().openAtLogin;
     tray.setContextMenu(Menu.buildFromTemplate([
-      { label: 'Open Nusa', click: () => send('open-panel') },
-      { label: 'Start at login', type: 'checkbox', checked: atLogin, click: (m) => {
+      { label: tr('Open Nusa'), click: () => send('open-panel') },
+      { label: tr('Start at login'), type: 'checkbox', checked: atLogin, click: (m) => {
         process.platform === 'linux' ? linuxAutostart(m.checked) : app.setLoginItemSettings({ openAtLogin: m.checked });
         rebuild();
       } },
       { type: 'separator' },
-      { label: 'Quit Nusa', click: () => app.quit() },
+      { label: tr('Quit Nusa'), click: () => app.quit() },
     ]));
   };
+  rebuildTray = rebuild;
   rebuild();
   tray.on('click', () => send('open-panel'));
 }
