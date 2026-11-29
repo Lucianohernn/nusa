@@ -4,7 +4,7 @@
 (function (root) {
   const ES = {
     // Pestañas
-    'Home': 'Inicio', 'Music': 'Música', 'Tasks': 'Tareas', 'Notes': 'Notas', 'Tray': 'Bandeja', 'Clips': 'Copiados',
+    'Home': 'Inicio', 'Music': 'Música', 'Tasks': 'Tareas', 'Notes': 'Notas', 'Quick': 'Rápido', 'Tray': 'Bandeja', 'Clips': 'Copiados',
 
     // Notas
     'Title': 'Título', 'Paste or write here…': 'Pega o escribe aquí…', 'Search notes…': 'Buscar notas…',
@@ -13,6 +13,26 @@
     '{n} words': '{n} palabras', '{n} characters': '{n} caracteres',
     'Could not save — storage is full': 'No se pudo guardar: no hay espacio',
     'Copy': 'Copiar', 'Copied': 'Copiado', 'Delete': 'Eliminar', 'Click again to delete': 'Toca otra vez para eliminar',
+
+    // Ajustes de la isla, brillo y búsqueda de localidad
+    'Idle display': 'Isla en reposo', 'Idle display · {mode}': 'Isla en reposo · {mode}',
+    'Thin line': 'Línea fina', 'Clock always visible': 'Reloj siempre visible', 'Hidden': 'Oculta',
+    'Glow': 'Brillo', 'Glow · {name}': 'Brillo · {name}', 'Auto (album art)': 'Auto (portada)',
+    'Violet': 'Violeta', 'Blue': 'Azul', 'Green': 'Verde', 'Pink': 'Rosa', 'Orange': 'Naranja',
+    'Rain alerts · {state}': 'Aviso de lluvia · {state}', 'Yes': 'Sí', 'No': 'No',
+    'Search another place…': 'Buscar otra localidad…', 'Type your town or city…': 'Escribe tu localidad…',
+    'Searching…': 'Buscando…', 'No places found': 'No se encontró ninguna localidad', 'Search failed — check your connection': 'No se pudo buscar: revisa tu conexión',
+
+    // Rápido
+    'Spanish': 'Español', 'English': 'Inglés', 'Portuguese': 'Portugués', 'French': 'Francés', 'Italian': 'Italiano', 'German': 'Alemán',
+    'Recent': 'Recientes', 'Enter saves it to Recent': 'Enter lo guarda en Recientes', 'Anything else you type gets translated.': 'Cualquier otro texto que escribas se traduce.',
+    'Translating…': 'Traduciendo…', 'Press Enter to translate': 'Presiona Enter para traducir', 'Translate': 'Traducir', 'Swap languages': 'Intercambiar idiomas',
+    'Daily free translation limit reached — try again tomorrow': 'Se alcanzó el límite gratuito de traducción de hoy: prueba mañana',
+    'No connection — check your internet': 'Sin conexión: revisa tu internet', 'The translation service did not answer — try again': 'El servicio de traducción no respondió: prueba de nuevo',
+    'Nothing to translate': 'No hay nada para traducir', 'Error': 'Error', 'Clear': 'Borrar',
+    'A sum (12*3+5), a conversion (10 km a millas) or text to translate…': 'Una cuenta (12*3+5), una conversión (10 km a millas) o un texto para traducir…',
+    'Dictate with your voice (Windows: Win+H)': 'Dictar con la voz (Windows: Win+H)',
+    'Speak now — Windows voice typing writes into the box. If nothing opens, press Win+H.': 'Habla ahora: el dictado de Windows escribe en el cuadro. Si no se abre, presiona Win+H.',
 
     // Avisos emergentes
 

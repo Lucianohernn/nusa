@@ -1,8 +1,9 @@
 // node test/run.js — pruebas de ubicación, notas, lector de tareas y letras
 require('../app/lib/place.js');
 require('../app/lib/notes.js');
+require('../app/lib/quick.js');
 require('../app/lib/tasks.js');
-const { Place, Notes, TaskParser } = globalThis;
+const { Place, Notes, Quick, TaskParser } = globalThis;
 let fail = 0;
 const ok = (name, cond, extra = '') => { console.log(cond ? 'ok  ' : 'FAIL', name, extra); if (!cond) fail++; };
 
@@ -33,6 +34,19 @@ ok('notas: limpia datos rotos', (() => { const c = Notes.clean([n1, n1, null, 5,
 ok('notas: lo guardado no-arreglo → vacío', Notes.clean('basura').length === 0 && Notes.clean(undefined).length === 0);
 ok('notas: ids distintos', Notes.make().id !== Notes.make().id);
 
+
+// Rápido: calculadora y conversiones
+const qv = (t) => Quick.calc(t, 'es')?.value, qt = (t) => Quick.calc(t, 'es')?.text;
+ok('calc: precedencia y paréntesis', qv('12*3+5') === 41 && qv('(2+3)*4') === 20 && qv('2^10') === 1024 && qv('-2^2') === -4);
+ok('calc: coma decimal y x como por', qv('3,5*2') === 7 && qv('12x3') === 36 && qv('10÷4') === 2.5);
+ok('calc: sin errores binarios', qv('0.1+0.2') === 0.3);
+ok('calc: porcentajes', qv('15% de 200') === 30 && qv('200 + 15%') === 230 && qv('200 - 10%') === 180 && qv('50%') === 0.5);
+ok('calc: funciones en grados', qv('sqrt(81)') === 9 && qv('raiz 16') === 4 && qv('sin(30)') === 0.5);
+ok('calc: formato argentino', qt('1000000*3') === '3.000.000' && qt('1/4') === '0,25');
+ok('conversiones', qt('10 km a millas') === '6,2137 mi' && qt('37 c a f') === '98,6 °F' && qt('5 gb to mb') === '5.120 MB' && qt('2 horas en minutos') === '120 min');
+ok('conversión entre grupos distintos → no', Quick.calc('10 kg a km') === null);
+ok('texto normal no es cuenta', ['hola como estas', 'casa de juan', '42', '-5', '1+', ''].every((t) => Quick.calc(t) === null));
+ok('división por cero no rompe', qt('10/0') === '∞');
 
 // Pembaca tugas: "sekarang" = Minggu 8 Nov 2026 17:30 (jam lokal mesin tes)
 const now = new Date(2026, 10, 8, 17, 30);

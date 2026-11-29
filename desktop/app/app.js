@@ -37,6 +37,9 @@ const BUILTIN_THEMES = [
   T('ocean', 'Ocean', { bg: '#04141c', text: '#dff6f5', mint: '#38e0c4', green: '#5eead4', rest: '#7dd3fc', late: '#fb7185' }),
   T('mono', 'Mono', { bg: '#0a0a0b', text: '#f5f5f5', mint: '#e5e5e5', green: '#c4c4c4', rest: '#a3a3a3', late: '#ff6b6b' }),
 ];
+const GLOWS = [['auto', 'Auto (album art)'], ['off', 'Off'], ['#8b5cf6', 'Violet'], ['#3b82f6', 'Blue'], ['#22d3a0', 'Green'], ['#ec4899', 'Pink'], ['#f97316', 'Orange']];
+const glowColor = () => S.glow === 'off' ? null : S.glow === 'auto' ? (S.tint || '#8b5cf6') : S.glow;
+const IDLE_MODES = [['lip', 'Thin line'], ['clock', 'Clock always visible'], ['hidden', 'Hidden']];
 const themeById = (id) => BUILTIN_THEMES.find((t) => t.id === id) || BUILTIN_THEMES[0];
 
 /** Suntik warna tema ke CSS variable di :root. Tema "classic" = nggak nimpa apa-apa (pakai default CSS). */
@@ -49,15 +52,20 @@ function applyTheme() {
 // Lokasi: default ikut lokasi user (LS city = 'auto'); hasil deteksi terakhir disimpen biar pas nyala langsung kepake
 const AUTO_PLACE = LS.get('city', 'auto') === 'auto';
 const startPlace = () => {
+  if (LS.get('city') === 'custom' && LS.get('customPlace', null)) return Place.place(LS.get('customPlace'));
   if (!AUTO_PLACE) return Place.city(LS.get('city'));
   const last = LS.get('autoPlace', null);
   return last ? Place.place(last) : Place.city('Buenos Aires');
 };
 const S = {
-  hover: false, expanded: false, pinned: false, tab: ['home', 'music', 'tasks', 'notes', 'tray', 'clips'].includes(LS.get('tab', 'home')) ? LS.get('tab', 'home') : 'home', flash: null,
+  hover: false, expanded: false, pinned: false, tab: ['home', 'music', 'tasks', 'notes', 'quick', 'tray', 'clips'].includes(LS.get('tab', 'home')) ? LS.get('tab', 'home') : 'home', flash: null,
   media: null, tint: null, weather: null, battery: null,
   timer: null, focus: null, clips: [], tasks: LS.get('tasks', []),
-  place: startPlace(), autoPlace: AUTO_PLACE, locating: false,
+  place: startPlace(), autoPlace: AUTO_PLACE, locating: false, placeQ: '', placeRes: null,
+  // Ajustes de la isla: idleMode = línea fina | reloj siempre visible | oculta; glow = auto (portada) | off | color; rainAlerts = aviso de lluvia
+  // Rápido: calculadora/conversiones (local) y traducción (en línea). qkHold = panel fijo mientras se dicta
+  qk: { text: LS.get('qkText', ''), from: LS.get('qkFrom', 'es'), to: LS.get('qkTo', 'en'), tr: null, hist: LS.get('qkHist', []), copied: null, mic: false }, qkHold: false,
+  idleMode: LS.get('idleMode', 'lip'), glow: LS.get('glow', 'auto'), rainAlerts: LS.get('rainAlerts', true),
   // Notas: texto guardado en este equipo. notesFree = el usuario soltó el panel (por defecto, en Notas el panel queda fijo)
   notes: Notes.clean(LS.get('notes', [])), noteSel: LS.get('noteSel', null), noteQuery: '', noteAsk: null, noteCopied: false, noteErr: false, notesFree: false,
   music: { queue: [], idx: -1, playing: false, online: false, query: '', results: [], searching: false },
@@ -71,22 +79,24 @@ const S = {
 };
 let flashTimer = null;
 // Panel fijo: lo fijó el usuario, o está en Notas (donde se escribe mientras se trabaja en otra ventana)
-const pinnedNow = () => S.pinned || (S.tab === 'notes' && !S.notesFree);
+const pinnedNow = () => S.pinned || (S.tab === 'notes' && !S.notesFree) || (S.tab === 'quick' && S.qkHold);
 
 /* ================= ukuran & bentuk ================= */
 
 function presentation() {
   if (S.expanded) return 'expanded';
   if (S.flash) return 'flash';
-  if (!S.hover) return lyricOn() && S.lyrMode === 'always' ? 'lyric' : 'lip';
-  if (S.lyrMode === 'hover' && lyricOn()) return 'lyric';
+  // Reposo: por defecto solo una línea fina; con "reloj siempre visible" la isla se queda mostrando hora/clima/música
+  if (!S.hover && lyricOn() && S.lyrMode === 'always') return 'lyric';
+  if (!S.hover && S.idleMode !== 'clock') return 'lip';
+  if (S.hover && S.lyrMode === 'hover' && lyricOn()) return 'lyric';
   if (S.focus) return 'focus';
   if (S.media?.title) return 'music';
   if (S.timer) return 'timer';
   return 'idle';
 }
 
-const panelHeight = () => ({ notes: 400, music: 330, tasks: 330 }[S.tab] || 190);
+const panelHeight = () => ({ notes: 400, quick: 300, music: 330, tasks: 330 }[S.tab] || 190);
 
 function size(p = presentation()) {
   const sz = baseSize(p);
@@ -134,13 +144,19 @@ function render(force) {
   island.style.setProperty('--ph', panelHeight() + 'px');
   island.classList.toggle('big', p === 'expanded' || p === 'flash');
   island.dataset.mode = p;
+  island.classList.toggle('ghost', p === 'lip' && S.idleMode === 'hidden');
+  // Brillo de color: sigue la portada de la canción (o un color fijo). Es una sombra estática: no gasta CPU en reposo.
+  const gc = glowColor();
+  island.classList.toggle('glow', !!gc && p !== 'lip');
+  if (gc) island.style.setProperty('--glow', gc);
   // Latar panel Home ikut warna sampul, tipis aja
-  const tinted = p === 'expanded' && (S.tab === 'home' || (S.tab === 'music' && !S.music.online)) && S.media?.title && S.tint;
-  island.classList.toggle('tinted', !!tinted);
-  if (S.tint) {
-    island.style.setProperty('--tint', S.tint);
-    $('.tint', island).style.background = `linear-gradient(135deg, ${S.tint}38, ${S.tint}0d 45%, transparent 75%)`;
-  }
+  const oldTint = (S.tab === 'home' || (S.tab === 'music' && !S.music.online)) && S.media?.title && S.tint;
+  island.classList.toggle('tinted', p === 'expanded' && !!(gc || oldTint));
+  if (S.tint) island.style.setProperty('--tint', S.tint);
+  const tc = gc || S.tint;
+  if (tc) $('.tint', island).style.background = gc
+    ? `radial-gradient(110% 80% at 0% 0%, ${gc}66, transparent 62%), radial-gradient(90% 80% at 100% 100%, ${gc}40, transparent 68%)`
+    : `linear-gradient(135deg, ${tc}38, ${tc}0d 45%, transparent 75%)`;
   const key = p === 'expanded' ? 'x:' + S.tab : p === 'flash' ? 'f:' + S.flash.kind + S.flash.id : p;
   if (force || key !== lastKey) {
     // Animasi masuk cuma pas pindah mode/tab. Bangun ulang di tab yang sama (mute, kalender, Rak, dll.)
@@ -202,6 +218,7 @@ function afterBuild(p, enter) {
   if (v && S.mirror?.stream && v.srcObject !== S.mirror.stream) v.srcObject = S.mirror.stream;
   if (p !== 'expanded') return;
   if (S.tab === 'notes' && enter) $('#noteBody')?.focus();
+  if (S.tab === 'quick' && enter) { const q = $('#qkIn'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
   if (S.tab === 'home' && Date.now() - S.cal.at > 60000) loadCalendar();
   if (S.tab === 'music') { musicPoll(); lyrPaint(false); $('#musicQ')?.focus(); }
   if (S.tab === 'tasks') $('#taskIn')?.focus();
@@ -278,7 +295,7 @@ function showFlash(f, seconds) {
 
 /* ---------- panel ---------- */
 
-const TABS = [['home', 'Home', 'home'], ['music', 'Music', 'music'], ['tasks', 'Tasks', 'tasks'], ['notes', 'Notes', 'notes'], ['tray', 'Tray', 'tray'], ['clips', 'Clips', 'clips']];
+const TABS = [['home', 'Home', 'home'], ['music', 'Music', 'music'], ['tasks', 'Tasks', 'tasks'], ['notes', 'Notes', 'notes'], ['quick', 'Quick', 'bolt'], ['tray', 'Tray', 'tray'], ['clips', 'Clips', 'clips']];
 
 function panelHTML() {
   const tabs = TABS.map(([k, label, ic]) => `<button class="tab ${S.tab === k ? 'on' : ''}" data-act="tab" data-tab="${k}" title="${L(label)}">${IC[ic]}${S.tab === k ? `<span>${L(label)}</span>` : ''}</button>`).join('');
@@ -295,7 +312,7 @@ function panelHTML() {
   return `<div class="top">${tabs}<span class="sp"></span>${vol}${timer}<span class="sep"></span>${wx}${batt}
       <button class="ibtn ${pinnedNow() ? 'on' : ''}" data-act="pin" title="${pinnedNow() ? L('Unpin panel') : L('Keep panel open')}">${pinnedNow() ? IC.lock : IC.unlock}</button>
       <button class="ibtn" data-act="gear" title="${L('Settings')}">${IC.gear}</button></div>
-    <div class="body">${({ home: homeHTML, music: musicHTML, tasks: tasksHTML, tray: trayHTML, notes: notesHTML, clips: clipsHTML }[S.tab] || homeHTML)()}</div>
+    <div class="body">${({ home: homeHTML, music: musicHTML, tasks: tasksHTML, tray: trayHTML, notes: notesHTML, quick: quickHTML, clips: clipsHTML }[S.tab] || homeHTML)()}</div>
     ${S.menu ? menuHTML() : ''}`;
 }
 
@@ -638,7 +655,7 @@ function noteEditorHTML(n) {
   return `<input id="noteTitle" class="n-title" data-keep value="${esc(n.title)}" placeholder="${L('Title')}" autocomplete="off" spellcheck="false">
     <textarea id="noteBody" class="n-body" data-keep placeholder="${L('Paste or write here…')}">\n${esc(n.body)}</textarea>
     <div class="n-foot"><span id="noteMeta">${noteMetaHTML()}</span><span class="sp"></span>
-      <button class="chip" data-act="noteCopy">${IC.clips} ${S.noteCopied ? L('Copied') : L('Copy')}</button>
+      <button class="chip ${S.noteCopied ? 'okpop' : ''}" data-act="noteCopy">${S.noteCopied ? IC.check : IC.clips} ${S.noteCopied ? L('Copied') : L('Copy')}</button>
       <button class="chip ${ask ? 'warn' : ''}" data-act="noteDel">${IC.x} ${ask ? L('Click again to delete') : L('Delete')}</button></div>`;
 }
 
@@ -652,6 +669,66 @@ function notesHTML() {
       <div class="scroll" id="noteList">${noteListHTML()}</div></div>
     <div class="n-main">${n ? noteEditorHTML(n)
       : `<div class="note">${IC.notes}<b>${L('No notes yet')}</b><span>${L('Create one to paste the text you are studying.')}</span><button class="chip on" data-act="noteNew">${IC.plus} ${L('New note')}</button></div>`}</div></div>`;
+}
+
+/* ---------- Rápido: calculadora, conversiones y traducción ---------- */
+const QK_LANGS = { es: 'Spanish', en: 'English', pt: 'Portuguese', fr: 'French', it: 'Italian', de: 'German' };
+const qkCalc = () => Quick.calc(S.qk.text, locale());
+const decodeHTML = (t) => { const a = document.createElement('textarea'); a.innerHTML = t; return a.value; };
+
+function qkOutHTML() {
+  const q = S.qk, r = qkCalc();
+  const copyBtn = (val, k) => `<button class="chip ${q.copied === k ? 'okpop' : ''}" data-act="qkCopy" data-k="${k}" data-v="${esc(val)}">${q.copied === k ? IC.check : IC.clips} ${q.copied === k ? L('Copied') : L('Copy')}</button>`;
+  const hist = q.hist.length ? `<div class="qk-hist"><span class="label">${L('Recent')}</span>${q.hist.map((h, i) =>
+    `<button class="chip" data-act="qkHist" data-i="${i}" title="${esc(h.q)}">${esc(h.q)} = ${esc(h.a)}</button>`).join('')}</div>` : '';
+  if (r) return `<div class="qk-res"><small>${esc(r.from || q.text.trim())} =</small><b class="mono">${esc(r.text)}</b>
+      <div class="chips">${copyBtn(r.text.replace(/\s.*$/, '').trim(), 'calc')}<span class="hintk">${L('Enter saves it to Recent')}</span></div></div>${hist}`;
+  if (!q.text.trim()) return `<div class="qk-help">${[['12*3+5', '41'], ['15% de 200', '30'], ['10 km a millas', '6,2137 mi'], ['37 c a f', '98,6 °F']].map(([a, b]) =>
+      `<button class="chip" data-act="qkTry" data-q="${esc(a)}">${esc(a)} <span style="color:var(--faint)">→ ${esc(b)}</span></button>`).join('')}
+      <span class="hintk">${L('Anything else you type gets translated.')}</span></div>${hist}`;
+  const tr = q.tr;
+  const body = tr === 'busy' ? `<span class="hintk">${L('Translating…')}</span>`
+    : tr?.error ? `<span style="color:var(--late)">${L({ quota: 'Daily free translation limit reached — try again tomorrow', network: 'No connection — check your internet', service: 'The translation service did not answer — try again', input: 'Nothing to translate' }[tr.error] || 'Error')}</span>`
+    : tr?.text ? `<div class="qk-tr scroll">${esc(tr.text)}</div>` : `<span class="hintk">${L('Press Enter to translate')}</span>`;
+  return `<div class="qk-bar"><button class="chip" data-act="qkLangMenu" data-w="from">${L(QK_LANGS[q.from])} ${IC.chevron}</button>
+      <button class="cbtn qk-swap" data-act="qkSwap" title="${L('Swap languages')}">${IC.swap}</button>
+      <button class="chip" data-act="qkLangMenu" data-w="to">${L(QK_LANGS[q.to])} ${IC.chevron}</button><span class="sp"></span>
+      ${tr?.text ? copyBtn(tr.text, 'tr') : ''}<button class="chip on" data-act="qkTranslate">${L('Translate')}</button></div>${body}`;
+}
+const qkPaint = () => { const o = $('#qkOut'); if (o) o.innerHTML = qkOutHTML(); };
+
+function quickHTML() {
+  const q = S.qk;
+  return `<div class="qk"><div class="qk-in ${q.mic ? 'live' : ''}">
+      <textarea id="qkIn" data-keep rows="2" placeholder="${L('A sum (12*3+5), a conversion (10 km a millas) or text to translate…')}" spellcheck="false">\n${esc(q.text)}</textarea>
+      <button class="cbtn ${q.mic ? 'mint' : ''}" data-act="qkMic" title="${L('Dictate with your voice (Windows: Win+H)')}">${IC.mic}</button>
+      ${q.text ? `<button class="cbtn" data-act="qkClear" title="${L('Clear')}">${IC.x}</button>` : ''}</div>
+    ${q.mic ? `<div class="hintk qk-mic">${L('Speak now — Windows voice typing writes into the box. If nothing opens, press Win+H.')}</div>` : ''}
+    <div id="qkOut" class="qk-out">${qkOutHTML()}</div></div>`;
+}
+
+let qkSaveTimer = null, qkSeq = 0;
+function qkSet(text) {
+  S.qk.text = text; S.qk.tr = null;
+  clearTimeout(qkSaveTimer); qkSaveTimer = setTimeout(() => LS.set('qkText', S.qk.text), 500);
+}
+async function qkTranslate() {
+  const q = S.qk, text = q.text.trim();
+  if (!text) return;
+  const seq = ++qkSeq;
+  q.tr = 'busy'; qkPaint();
+  const r = await (nusa.translate ? nusa.translate(text, q.from, q.to) : Promise.resolve({ error: 'service' })).catch(() => ({ error: 'network' }));
+  if (seq !== qkSeq || q.text.trim() !== text) return;
+  q.tr = r?.text ? { text: decodeHTML(r.text) } : { error: r?.error || 'service' };
+  qkPaint();
+}
+function qkEnter() {
+  const r = qkCalc();
+  if (!r) return qkTranslate();
+  const item = { q: S.qk.text.trim().slice(0, 40), a: r.text };
+  S.qk.hist = [item, ...S.qk.hist.filter((h) => h.q !== item.q)].slice(0, 6);
+  LS.set('qkHist', S.qk.hist);
+  qkPaint();
 }
 
 /* ---------- Clips ---------- */
@@ -714,17 +791,58 @@ function menuHTML() {
   const m = S.menu;
   const item = (label, act, data, on) => `<button class="${on ? 'on' : ''}" data-act="${act}" ${Object.entries(data).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ')}>${esc(label)}</button>`;
   let body = '';
-  if (m.type === 'city') body = item(S.autoPlace ? (S.locating ? L('Current location · locating…') : L('Current location · {name}', { name: L(S.place.name) })) : L('Current location'), 'cityAuto', {}, S.autoPlace)
+  if (m.type === 'qkLang') body = Object.entries(QK_LANGS).map(([k, n]) => item(L(n), 'qkLang', { w: m.which, l: k }, S.qk[m.which] === k)).join('');
+  if (m.type === 'idle') body = `<div class="h">${L('Idle display')}</div>` + IDLE_MODES.map(([k, l]) => item(L(l), 'idleSet', { m: k }, k === S.idleMode)).join('');
+  if (m.type === 'glow') body = `<div class="h">${L('Glow')}</div>` + GLOWS.map(([k, l]) => item(L(l), 'glowSet', { g: k }, k === S.glow)).join('');
+  if (m.type === 'place') body = `<div class="ms"><input id="placeQ" data-keep value="${esc(S.placeQ)}" placeholder="${L('Type your town or city…')}" autocomplete="off" spellcheck="false"></div><div id="placeList">${placeListHTML()}</div>`;
+  if (m.type === 'city') body = item(L('Search another place…'), 'placeOpen', {}, false)
+    + (LS.get('city') === 'custom' && LS.get('customPlace', null) ? item(LS.get('customPlace').name, 'cityCustom', {}, !S.autoPlace && S.place.name === LS.get('customPlace').name) : '') + item(S.autoPlace ? (S.locating ? L('Current location · locating…') : L('Current location · {name}', { name: L(S.place.name) })) : L('Current location'), 'cityAuto', {}, S.autoPlace)
     + `<div class="h">${L('Cities')}</div>` + Place.CITIES.map((c) => item(`${c.name} · ${c.zone}`, 'city', { c: c.name }, !S.autoPlace && c.name === S.place.name)).join('');
   if (m.type === 'lyrics') body = `<div class="h">${L('Show lyrics in the notch')}</div>` + LYR_MODES.map(([k, l]) => item(L(l), 'lyrMode', { m: k }, k === S.lyrMode)).join('');
   if (m.type === 'theme') body = BUILTIN_THEMES.map((t) => item(L(t.name), 'theme', { id: t.id }, t.id === S.theme)).join('');
   if (m.type === 'lang') body = Object.entries(I18n.LANGS).map(([k, name]) => item(name, 'lang', { l: k }, k === I18n.lang)).join('');
   if (m.type === 'gear') body = item(L('Theme · {name}', { name: L(themeById(S.theme).name) }), 'themeMenu', {}, false)
     + item(L('Lyrics · {mode}', { mode: L(LYR_MODES.find(([k]) => k === S.lyrMode)?.[1] || 'Off') }), 'lyrMenu', {}, false)
+    + item(L('Idle display · {mode}', { mode: L(IDLE_MODES.find(([k]) => k === S.idleMode)?.[1] || 'Thin line') }), 'idleMenu', {}, false)
+    + item(L('Glow · {name}', { name: L(GLOWS.find(([k]) => k === S.glow)?.[1] || 'Auto (album art)') }), 'glowMenu', {}, false)
+    + item(L('Rain alerts · {state}', { state: S.rainAlerts ? L('Yes') : L('No') }), 'rainToggle', {}, false)
     + item(L('Language · {name}', { name: I18n.LANGS[I18n.lang] }), 'langMenu', {}, false) + `<div class="h"></div>` + item(L('Start at login'), 'login', {}, m.login) + item(L('Quit Nusa'), 'quit', {}, false);
   if (m.type === 'wx' && S.weather) body = `<div class="h">${esc(L(S.place.name))} · ${wxLabel(S.weather.code)} · ${L('feels {n}°', { n: Math.round(S.weather.feels) })}</div>`
     + S.weather.hours.filter((h) => h.time > Date.now() - 1800000).map((h) => `<button>${hhmm(new Date(h.time), S.place.tz)}  ${Math.round(h.temp)}°  ${L('rain {n}%', { n: h.rain })}</button>`).join('') + `<div class="h">${L('Data: Open-Meteo')}</div>`;
   return `<div class="menu" style="left:${m.x}px;top:${m.y}px">${body}</div>`;
+}
+
+/** Resultados de la búsqueda de localidad (se actualiza sin reconstruir el menú para no perder el cursor). */
+function placeListHTML() {
+  const r = S.placeRes;
+  if (r === 'busy') return `<div class="h">${L('Searching…')}</div>`;
+  if (r === 'error') return `<div class="h">${L('Search failed — check your connection')}</div>`;
+  if (!r) return '';
+  if (!r.length) return `<div class="h">${L('No places found')}</div>`;
+  return r.map((x, i) => `<button data-act="placePick" data-i="${i}">${esc(x.name)}</button>`).join('');
+}
+let placeTimer = null, placeSeq = 0;
+function searchPlaces(q) {
+  clearTimeout(placeTimer);
+  q = q.trim();
+  const seq = ++placeSeq;
+  const paint = () => {
+    const el = $('#placeList');
+    if (el) el.innerHTML = placeListHTML();
+    const mn = $('.menu');
+    if (mn && S.menu) { S.menu.h = mn.offsetHeight; render(); } // el panel crece para que los resultados no se corten
+  };
+  if (q.length < 2) { S.placeRes = null; return paint(); }
+  S.placeRes = 'busy'; paint();
+  placeTimer = setTimeout(async () => {
+    try {
+      const d = await (await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&format=json&language=${I18n.lang === 'es' ? 'es' : 'en'}`)).json();
+      if (seq !== placeSeq) return;
+      S.placeRes = (d.results || []).filter((x) => x.timezone).map((x) => ({
+        name: [x.name, x.admin1, x.country].filter((v, i, a) => v && a.indexOf(v) === i).join(', '), lat: x.latitude, lon: x.longitude, tz: x.timezone }));
+    } catch { if (seq !== placeSeq) return; S.placeRes = 'error'; }
+    paint();
+  }, 350);
 }
 
 function openMenu(type, el, extra = {}) {
@@ -735,6 +853,7 @@ function openMenu(type, el, extra = {}) {
   const el2 = $('.menu');
   if (el2) { S.menu.h = el2.offsetHeight; render(); }
   if (type === 'theme' || type === 'city') $('.menu .on')?.scrollIntoView({ block: 'center' });
+  if (type === 'place') $('#placeQ')?.focus();
 }
 
 /* ================= cuaca ================= */
@@ -757,7 +876,7 @@ async function loadWeather() {
       hours: h.time.map((t, i) => ({ time: t * 1000, temp: h.temperature_2m[i], rain: h.precipitation_probability[i] ?? 0, code: h.weather_code[i] })) };
     const now = Date.now();
     const wet = S.weather.hours.find((x) => x.time > now - 1800000 && x.time < now + 7200000 && x.rain >= 60);
-    if (wet && now - lastRain > 3 * 3600000 && !isRain(S.weather.code) && S.focus?.phase !== 'focus') {
+    if (S.rainAlerts && wet && now - lastRain > 3 * 3600000 && !isRain(S.weather.code) && S.focus?.phase !== 'focus') {
       lastRain = now;
       showFlash({ kind: 'rain', time: hhmm(new Date(wet.time), S.place.tz), chance: wet.rain }, 8);
     }
@@ -1149,6 +1268,8 @@ document.addEventListener('input', (e) => {
     const meta = $('#noteMeta'); if (meta) meta.innerHTML = noteMetaHTML();
     const list = $('#noteList'); if (list) list.innerHTML = noteListHTML();
   }
+  if (e.target.id === 'qkIn') { qkSet(e.target.value); qkPaint(); if (!S.qk.text) render(true); else if (!$('[data-act=qkClear]')) render(true); }
+  if (e.target.id === 'placeQ') { S.placeQ = e.target.value; searchPlaces(S.placeQ); }
   if (e.target.id === 'noteQ') { S.noteQuery = e.target.value; const list = $('#noteList'); if (list) list.innerHTML = noteListHTML(); }
   if (e.target.id === 'musicQ') { S.music.query = e.target.value; musicSearch(); }
   if (e.target.id === 'taskIn') {
@@ -1157,12 +1278,14 @@ document.addEventListener('input', (e) => {
     $('#taskPreview').innerHTML = S.taskText && due ? `<span class="chip on">${IC.bell}${dueText(new Date(due))}</span>` : '';
   }
 });
-document.addEventListener('mousedown', (e) => { if (e.target.dataset?.keep != null || e.target.id === 'noteQ') nusa.focus(); });
+document.addEventListener('mousedown', (e) => { if (e.target.dataset?.keep != null || e.target.id === 'noteQ' || e.target.id === 'placeQ') nusa.focus(); });
 // El autoguardado espera 400 ms: se vacía al perder el foco o cerrar
 window.addEventListener('blur', () => { if (noteSaveTimer) saveNotes(); });
 window.addEventListener('pagehide', () => { if (noteSaveTimer) saveNotes(); });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.id === 'taskIn') addTask();
+  if (e.key === 'Enter' && !e.shiftKey && e.target.id === 'qkIn') { e.preventDefault(); qkEnter(); }
+  if (e.key === 'Escape' && e.target.id === 'qkIn') S.qkHold = false;
   if (e.key === 'Enter' && e.target.id === 'noteTitle') { e.preventDefault(); $('#noteBody')?.focus(); }
   // Escribiendo en Notas, Esc solo suelta el cursor: no cierra el panel de golpe
   if (e.key === 'Escape' && e.target.dataset?.keep != null) return e.target.blur();
@@ -1183,7 +1306,7 @@ document.addEventListener('click', (e) => {
   const d = el.dataset;
   const task = () => S.tasks.find((t) => t.id === d.id);
   const A = {
-    tab: () => { if (noteSaveTimer) saveNotes(); if (d.tab === 'notes' && S.tab !== 'notes') S.notesFree = false; S.tab = d.tab; LS.set('tab', S.tab); S.menu = null; render(true); },
+    tab: () => { S.qkHold = false; if (noteSaveTimer) saveNotes(); if (d.tab === 'notes' && S.tab !== 'notes') S.notesFree = false; S.tab = d.tab; LS.set('tab', S.tab); S.menu = null; render(true); },
     pin: () => { if (pinnedNow()) { S.pinned = false; S.notesFree = true; } else S.pinned = true; render(true); },
     gear: async () => openMenu('gear', el, { login: await nusa.loginItem() }),
     login: async () => { await nusa.loginItem(!S.menu?.login); S.menu = null; render(true); },
@@ -1236,6 +1359,45 @@ document.addEventListener('click', (e) => {
     focusTask: () => startFocus(25, task()),
     dismiss: () => { S.flash = null; render(); },
     cityMenu: () => openMenu('city', el),
+    placeOpen: () => { S.placeQ = ''; S.placeRes = null; openMenu('place', $('.place-btn') || el); },
+    placePick: () => {
+      const x = S.placeRes?.[+d.i];
+      if (!x) return;
+      LS.set('customPlace', { name: x.name, lat: x.lat, lon: x.lon, tz: x.tz });
+      S.autoPlace = false; LS.set('city', 'custom'); S.menu = null; S.placeRes = null;
+      setPlace(Place.place(x));
+    },
+    cityCustom: () => { const c = LS.get('customPlace', null); if (!c) return; S.autoPlace = false; LS.set('city', 'custom'); S.menu = null; setPlace(Place.place(c)); },
+    qkLangMenu: () => openMenu('qkLang', el, { which: d.w }),
+    qkLang: () => {
+      const q = S.qk, other = d.w === 'from' ? 'to' : 'from';
+      if (q[other] === d.l) q[other] = q[d.w]; // elegir el mismo idioma en ambos lados = intercambiar
+      q[d.w] = d.l; q.tr = null; LS.set('qkFrom', q.from); LS.set('qkTo', q.to); S.menu = null; render(true);
+    },
+    qkSwap: () => {
+      const q = S.qk;
+      [q.from, q.to] = [q.to, q.from]; LS.set('qkFrom', q.from); LS.set('qkTo', q.to);
+      // Si ya había traducción, el resultado pasa a ser el texto de entrada (ida y vuelta)
+      if (q.tr?.text) { qkSet(q.tr.text); }
+      q.tr = null; render(true);
+    },
+    qkTranslate: () => qkTranslate(),
+    qkCopy: () => { nusa.copy(d.v); S.qk.copied = d.k; qkPaint(); setTimeout(() => { S.qk.copied = null; if (S.tab === 'quick') qkPaint(); }, 1200); },
+    qkTry: () => { qkSet(d.q); render(true); $('#qkIn')?.focus(); },
+    qkHist: () => { const h = S.qk.hist[+d.i]; if (h) { qkSet(h.q); render(true); } },
+    qkClear: () => { qkSet(''); render(true); $('#qkIn')?.focus(); },
+    qkMic: async () => {
+      // El dictado de Windows escribe en el campo enfocado; el panel queda fijo mientras tanto
+      S.qk.mic = true; S.qkHold = true; render(true);
+      $('#qkIn')?.focus();
+      const ok = await nusa.dictate?.().catch(() => false);
+      $('#qkIn')?.focus();
+      setTimeout(() => { S.qk.mic = false; if (S.tab === 'quick') render(true); }, ok ? 8000 : 6000);
+    },
+    idleMenu: () => openMenu('idle', el), glowMenu: () => openMenu('glow', el),
+    idleSet: () => { S.idleMode = d.m; LS.set('idleMode', d.m); S.menu = null; render(true); },
+    glowSet: () => { S.glow = d.g; LS.set('glow', d.g); S.menu = null; render(true); },
+    rainToggle: () => { S.rainAlerts = !S.rainAlerts; LS.set('rainAlerts', S.rainAlerts); S.menu = null; render(true); },
     city: () => { S.autoPlace = false; LS.set('city', d.c); S.menu = null; setPlace(Place.city(d.c)); },
     cityAuto: () => { S.autoPlace = true; LS.set('city', 'auto'); S.menu = null; render(true); locateUser(); },
     noteNew: () => {

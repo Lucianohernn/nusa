@@ -9,6 +9,8 @@ contextBridge.exposeInMainWorld('nusa', {
   mute: (on) => ipcRenderer.send('mute', on),
   openSource: (src) => ipcRenderer.send('open-source', src),
   copy: (t) => ipcRenderer.send('copy', t),
+  translate: (text, from, to) => ipcRenderer.invoke('translate', text, from, to),
+  dictate: () => ipcRenderer.invoke('dictate'),
   open: (url) => ipcRenderer.send('open', url),
   focus: () => ipcRenderer.send('focus'),
   setLang: (l) => ipcRenderer.send('lang', l),

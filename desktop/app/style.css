@@ -313,3 +313,43 @@ input, select { font: inherit; color: #fff; }
 .homelyr:empty { display: none; }
 .homelyr { margin-top: 8px; min-height: 17px; font-size: 12px; font-weight: 600; text-align: center; overflow: hidden; }
 .homelyr > span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; animation: lyrIn .34s var(--soft) both; }
+
+/* ---------- Brillo de color y botones con detalle ---------- */
+.island.ghost { opacity: 0; }
+.island.glow { box-shadow: 0 6px 26px -8px color-mix(in srgb, var(--glow) 60%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--glow) 24%, transparent); }
+.island.glow.big { box-shadow: 0 12px 38px -4px color-mix(in srgb, var(--glow) 75%, transparent), 0 10px 26px rgba(0,0,0,.42), inset 0 0 0 1px color-mix(in srgb, var(--glow) 45%, transparent), inset 0 1px 22px -6px color-mix(in srgb, var(--glow) 55%, transparent); }
+/* Destello que cruza el botón al pasar el cursor */
+.cbtn, .chip, .small-btn { position: relative; overflow: hidden; isolation: isolate; }
+.cbtn::after, .chip::after { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(115deg, transparent 35%, rgba(255,255,255,.3) 50%, transparent 65%); transform: translateX(-130%); }
+.cbtn:hover::after, .chip:hover::after { transform: translateX(130%); transition: transform .55s ease; }
+.cbtn.mint, .chip.on { box-shadow: 0 0 16px -3px var(--mint); }
+.chip:active, .cbtn:active { filter: brightness(1.25); }
+.tab.on { box-shadow: inset 0 0 0 1px rgba(255,255,255,.1), 0 0 14px -6px var(--glow, var(--mint)); }
+.chip.okpop { background: rgba(92,219,168,.2); color: var(--mint); animation: okPop .4s var(--spring); }
+.chip.warn { animation: shake .32s ease; }
+@keyframes okPop { 0% { transform: scale(.82); } 60% { transform: scale(1.1); } 100% { transform: scale(1); } }
+@keyframes shake { 20%, 60% { transform: translateX(-3px); } 40%, 80% { transform: translateX(3px); } }
+.menu .ms { padding: 3px 3px 6px; }
+.menu .ms input { width: 100%; height: 30px; border: 0; outline: 0; border-radius: 8px; background: rgba(255,255,255,.1); padding: 0 10px; font-size: 12.5px; user-select: text; cursor: text; }
+.menu .ms input::placeholder { color: var(--faint); }
+@media (prefers-reduced-motion: reduce) { .cbtn::after, .chip::after { display: none; } .chip.okpop, .chip.warn { animation: none; } }
+
+/* Rápido */
+.qk { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.qk-in { display: flex; gap: 6px; align-items: flex-start; border-radius: 14px; background: var(--chip); padding: 7px 7px 7px 12px; flex: none; transition: box-shadow .2s; }
+.qk-in:focus-within { background: rgba(255,255,255,.12); }
+.qk-in.live { box-shadow: 0 0 0 1px var(--mint), 0 0 18px -4px var(--mint); }
+.qk-in textarea { flex: 1; min-width: 0; resize: none; border: 0; outline: 0; background: none; color: #fff; font: inherit; font-size: 14px; line-height: 1.4; height: 44px; padding-top: 4px; user-select: text; cursor: text; }
+.qk-in textarea::placeholder { color: var(--faint); }
+.qk-out { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.qk-res small { display: block; color: var(--dim); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qk-res b { display: block; font-size: 30px; font-weight: 700; line-height: 1.15; margin: 2px 0 6px; color: var(--mint); text-shadow: 0 0 22px color-mix(in srgb, var(--mint) 45%, transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qk-bar { display: flex; gap: 6px; align-items: center; flex: none; }
+.qk-swap { width: 26px; height: 26px; }
+.qk-swap:active svg { transform: rotate(180deg); transition: transform .25s; }
+.qk-tr { font-size: 13.5px; line-height: 1.45; white-space: pre-wrap; user-select: text; cursor: text; padding: 8px 11px; border-radius: 12px; background: rgba(255,255,255,.05); flex: 1; }
+.qk-help, .qk-hist { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.qk-hist .label { margin-right: 2px; }
+.qk-hist .chip { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.hintk { font-size: 11px; color: var(--faint); }
+.qk-mic { color: var(--mint); margin-top: -2px; }

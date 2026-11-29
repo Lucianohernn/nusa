@@ -226,6 +226,48 @@ ipcMain.on('context-menu', () => {
   ]).popup({ window: win });
 });
 ipcMain.on('copy', (_e, text) => clipboard.writeText(String(text)));
+
+// Traducción en línea (MyMemory: gratis, sin clave; ~5000 caracteres por día). Se pide desde aquí y no desde la
+// página para no depender de CORS. Textos largos se parten en trozos de hasta 450 caracteres por frase.
+const TR_LANGS = ['es', 'en', 'pt', 'fr', 'it', 'de'];
+ipcMain.handle('translate', async (_e, text, from, to) => {
+  text = String(text || '').trim().slice(0, 4000);
+  if (!text || !TR_LANGS.includes(from) || !TR_LANGS.includes(to) || from === to) return { error: 'input' };
+  const parts = [];
+  for (const piece of text.match(/[^.!?\n]+[.!?\n]*|[.!?\n]+/g) || [text]) {
+    for (let i = 0; i < piece.length; i += 450) {
+      const chunk = piece.slice(i, i + 450);
+      if (parts.length && (parts[parts.length - 1] + chunk).length <= 450) parts[parts.length - 1] += chunk; else parts.push(chunk);
+    }
+  }
+  const out = [];
+  try {
+    for (const q of parts) {
+      if (!q.trim()) { out.push(q); continue; }
+      const res = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(q)}&langpair=${from}|${to}`, { signal: AbortSignal.timeout(8000) });
+      const d = await res.json();
+      const t = d?.responseData?.translatedText || '';
+      if (res.status === 429 || +d?.responseStatus === 429 || /MYMEMORY WARNING|USED ALL AVAILABLE FREE/i.test(t)) return { error: 'quota' };
+      if (+d?.responseStatus !== 200 || !t) return { error: 'service' };
+      // Conserva el espacio/salto de línea del final del trozo original
+      out.push(t + (q.match(/\s+$/)?.[0] || ''));
+    }
+  } catch { return { error: 'network' }; }
+  return { text: out.join('').trim() };
+});
+
+// Dictado: abre el dictado de voz de Windows (Win+H) sobre el campo enfocado. Windows maneja el micrófono y sus
+// permisos; Nusa no graba nada.
+ipcMain.handle('dictate', () => new Promise((resolve) => {
+  if (process.platform !== 'win32') return resolve(false);
+  if (win) win.focus();
+  const ps = `$s='[DllImport("user32.dll")] public static extern void keybd_event(byte b, byte s, uint f, UIntPtr e);'
+Add-Type -MemberDefinition $s -Name K -Namespace NusaKeys
+[NusaKeys.K]::keybd_event(0x5B,0,0,[UIntPtr]::Zero); [NusaKeys.K]::keybd_event(0x48,0,0,[UIntPtr]::Zero)
+[NusaKeys.K]::keybd_event(0x48,0,2,[UIntPtr]::Zero); [NusaKeys.K]::keybd_event(0x5B,0,2,[UIntPtr]::Zero)`;
+  execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(ps, 'utf16le').toString('base64')],
+    { windowsHide: true, timeout: 10000 }, (err) => resolve(!err));
+}));
 ipcMain.on('open', (_e, url) => { if (/^https?:\/\//.test(url)) shell.openExternal(url); });
 ipcMain.on('focus', () => win && win.focus());
 ipcMain.handle('login-item', (_e, on) => {

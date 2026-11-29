@@ -20,6 +20,8 @@
     x: s('<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>'),
     search: s('<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>'),
     notes: s('<path d="M6 4h9l3 3v13H6z"/><path d="M14.5 4v3.5H18M9 12h6M9 15.5h6"/>'),
+    mic: s('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>'),
+    swap: s('<path d="M7 7h12l-3.5-3.5M17 17H5l3.5 3.5"/>'),
     plus: s('<path d="M12 5v14M5 12h14"/>'),
     target: s('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" />'),
     cup: s('<path d="M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z"/><path d="M16 10.5h1.5a2.5 2.5 0 0 1 0 5H16M8 3.5v2.5M11 3.5v2.5"/>'),
