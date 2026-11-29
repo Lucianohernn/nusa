@@ -1,39 +1,38 @@
-// node test/run.js — cek jadwal sholat, pembaca tugas & lirik
-require('../app/lib/prayer.js');
+// node test/run.js — pruebas de ubicación, notas, lector de tareas y letras
+require('../app/lib/place.js');
+require('../app/lib/notes.js');
 require('../app/lib/tasks.js');
-const { Prayer, TaskParser } = globalThis;
+const { Place, Notes, TaskParser } = globalThis;
 let fail = 0;
 const ok = (name, cond, extra = '') => { console.log(cond ? 'ok  ' : 'FAIL', name, extra); if (!cond) fail++; };
-const hm = (d) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' }).format(d);
 
-// Acuan Aladhan metode 20 (Kemenag, tanpa ihtiyat), sama kayak tes versi Mac
-const ref = [['2026-11-08T12:00:00+07:00', ['03:53', '04:03', '05:24', '11:35', '14:55', '17:46', '18:59']],
-  ['2027-01-15T12:00:00+07:00', ['04:13', '04:23', '05:47', '12:01', '15:25', '18:14', '19:29']],
-  ['2027-06-20T12:00:00+07:00', ['04:26', '04:36', '06:00', '11:53', '15:15', '17:46', '19:01']]];
-let worst = 0;
-for (const [d, exp] of ref) {
-  const got = Prayer.times(Prayer.city('Cikarang'), new Date(d), 0).map((t) => hm(t.date));
-  got.forEach((g, i) => { const [a, b] = [g, exp[i]].map((s) => s.split(':').map(Number)); worst = Math.max(worst, Math.abs(a[0] * 60 + a[1] - b[0] * 60 - b[1])); });
-}
-ok('jadwal sholat cocok Kemenag/Aladhan', worst <= 1, `(maks selisih ${worst} menit)`);
-ok('kiblat Jakarta ~295° WNW', Math.round(Prayer.qibla(Prayer.city('Jakarta')).deg) === 295 && Prayer.qibla(Prayer.city('Jakarta')).point === 'WNW');
-const mk = Prayer.times(Prayer.city('Makassar'), new Date('2026-11-08T12:00:00+08:00')).find((t) => t.key === 'maghrib');
-ok('Makassar pakai WITA', new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Makassar', hour: '2-digit', minute: '2-digit' }).format(mk.date) === '17:58');
+// Ubicación
+ok('ciudad por defecto: Buenos Aires', Place.city('Buenos Aires').tz === 'America/Argentina/Buenos_Aires' && Place.CITIES[0].name === 'Buenos Aires');
+ok('ciudad desconocida → Buenos Aires', Place.city('Atlantis').name === 'Buenos Aires');
+ok('etiqueta de zona Argentina = GMT-3', Place.zoneLabel('America/Argentina/Buenos_Aires') === 'GMT-3');
+ok('todas las ciudades tienen zona válida', Place.CITIES.every((c) => /^GMT[+-]\d/.test(c.zone) && Number.isFinite(c.lat) && Number.isFinite(c.lon)));
+ok('nombres de ciudad únicos', new Set(Place.CITIES.map((c) => c.name)).size === Place.CITIES.length);
+ok('lugar detectado conserva datos', (() => { const q = Place.place({ name: 'Rosario', lat: '-32.9', lon: '-60.6', tz: 'America/Argentina/Buenos_Aires' }); return q.lat === -32.9 && q.zone === 'GMT-3'; })());
+ok('zona inválida → segura', Place.place({ name: 'X', lat: 1, lon: 2, tz: 'Not/AZone' }).tz === Place.CITIES[0].tz);
 
-const maghrib = Prayer.times(Prayer.city('Cikarang'), new Date('2026-11-08T12:00:00+07:00')).find((t) => t.key === 'maghrib').date;
-const a = new Prayer.Alarm(Prayer.city('Cikarang'));
-ok('alarm: 10 menit sebelum', a.check(new Date(+maghrib - 590000))?.type === 'soon');
-ok('alarm: nggak dobel', a.check(new Date(+maghrib - 300000)) === null);
-ok('alarm: masuk waktu', a.check(new Date(+maghrib + 5000))?.type === 'now');
-ok('alarm: Mac/PC bangun telat diem', new Prayer.Alarm(Prayer.city('Cikarang')).check(new Date(+maghrib + 300000)) === null);
+// Notas
+const n1 = { ...Notes.make(1000), title: 'Acción reivindicatoria', body: 'Derecho real\nartículo 2247', updated: 3000 };
+const n2 = { ...Notes.make(1000), title: '', body: '  \nContratos: capacidad\nobjeto y causa', updated: 2000 };
+const n3 = { ...Notes.make(1000), title: 'Vacía', body: '', updated: 1000 };
+ok('notas: más reciente primero', Notes.sort([n3, n1, n2]).map((n) => n.title || 'x').join() === 'Acción reivindicatoria,x,Vacía');
+ok('notas: sort no muta', (() => { const a = [n3, n1]; Notes.sort(a); return a[0] === n3; })());
+ok('notas: título propio', Notes.label(n1) === 'Acción reivindicatoria');
+ok('notas: sin título usa primera línea con texto', Notes.label(n2) === 'Contratos: capacidad');
+ok('notas: vacía → etiqueta vacía', Notes.label(Notes.make()) === '');
+ok('notas: etiqueta larga se recorta', Notes.label({ ...n3, title: '', body: 'a'.repeat(200) }).length === 60);
+ok('notas: vista previa omite la línea usada de título', Notes.preview(n2) === 'objeto y causa' && Notes.preview(n1) === 'Derecho real artículo 2247');
+ok('notas: conteo', JSON.stringify(Notes.stats('uno dos\n tres')) === '{"words":3,"chars":13}' && Notes.stats('  ').words === 0);
+ok('notas: búsqueda sin tildes ni mayúsculas', Notes.search([n1, n2, n3], 'ACCION').length === 1 && Notes.search([n1, n2, n3], 'capacidad causa')[0] === n2);
+ok('notas: búsqueda vacía devuelve todo', Notes.search([n1, n2], '  ').length === 2);
+ok('notas: limpia datos rotos', (() => { const c = Notes.clean([n1, n1, null, 5, { id: '' }, { id: 'z', title: 7, body: null, created: 'x' }]); return c.length === 2 && c[1].title === '' && c[1].body === '' && Number.isFinite(c[1].updated); })());
+ok('notas: lo guardado no-arreglo → vacío', Notes.clean('basura').length === 0 && Notes.clean(undefined).length === 0);
+ok('notas: ids distintos', Notes.make().id !== Notes.make().id);
 
-// Lokasi otomatis: tempat bebas hasil deteksi harus ngasih jadwal yang sama kayak kota bawaan di titik yang sama
-const auto = Prayer.place({ name: 'Cikarang', lat: -6.2615, lon: 107.1528, tz: 'Asia/Jakarta' });
-const day = new Date('2026-11-08T12:00:00+07:00');
-ok('lokasi otomatis = kota bawaan', Prayer.times(auto, day).every((t, i) => +t.date === +Prayer.times(Prayer.city('Cikarang'), day)[i].date));
-ok('label zona WIB/WITA/WIT', ['Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura'].map(Prayer.zoneLabel).join() === 'WIB,WITA,WIT');
-ok('label zona luar negeri', Prayer.zoneLabel('Asia/Singapore') === 'GMT+8');
-ok('zona ngaco → aman', Prayer.place({ name: 'X', lat: 1, lon: 2, tz: 'Not/AZone' }).tz === 'Asia/Jakarta');
 
 // Pembaca tugas: "sekarang" = Minggu 8 Nov 2026 17:30 (jam lokal mesin tes)
 const now = new Date(2026, 10, 8, 17, 30);

@@ -49,17 +49,18 @@ function applyTheme() {
 // Lokasi: default ikut lokasi user (LS city = 'auto'); hasil deteksi terakhir disimpen biar pas nyala langsung kepake
 const AUTO_PLACE = LS.get('city', 'auto') === 'auto';
 const startPlace = () => {
-  if (!AUTO_PLACE) return Prayer.city(LS.get('city'));
+  if (!AUTO_PLACE) return Place.city(LS.get('city'));
   const last = LS.get('autoPlace', null);
-  return last ? Prayer.place(last) : Prayer.city('Jakarta');
+  return last ? Place.place(last) : Place.city('Buenos Aires');
 };
 const S = {
-  hover: false, expanded: false, pinned: false, tab: LS.get('tab', 'home'), flash: null,
+  hover: false, expanded: false, pinned: false, tab: ['home', 'music', 'tasks', 'notes', 'tray', 'clips'].includes(LS.get('tab', 'home')) ? LS.get('tab', 'home') : 'home', flash: null,
   media: null, tint: null, weather: null, battery: null,
   timer: null, focus: null, clips: [], tasks: LS.get('tasks', []),
-  place: startPlace(), autoPlace: AUTO_PLACE, locating: false, sound: LS.get('sound', 'adzan'), soon: LS.get('soon', true),
-  q: { book: null, surah: LS.get('qSurah', 1), mark: LS.get('qMark', null), english: LS.get('qEnglish', false), font: LS.get('qFont', 'Scheherazade New') },
-  reciting: null, music: { queue: [], idx: -1, playing: false, online: false, query: '', results: [], searching: false },
+  place: startPlace(), autoPlace: AUTO_PLACE, locating: false,
+  // Notas: texto guardado en este equipo. notesFree = el usuario soltó el panel (por defecto, en Notas el panel queda fijo)
+  notes: Notes.clean(LS.get('notes', [])), noteSel: LS.get('noteSel', null), noteQuery: '', noteAsk: null, noteCopied: false, noteErr: false, notesFree: false,
+  music: { queue: [], idx: -1, playing: false, online: false, query: '', results: [], searching: false },
   menu: null, taskText: '', taskPick: null,
   // Samain versi Mac: volume sistem, Rak (Tray), kalender hari, cermin kamera, geser posisi lagu
   audio: null, shelf: LS.get('shelf', []), files: {}, dropping: false, calSel: null, mirror: null, scrub: null,
@@ -69,6 +70,8 @@ const S = {
   lyrics: null, lyrMode: LS.get('lyricsMode', LS.get('lyrics', true) ? 'always' : 'off'), lyrOffset: LS.get('lyrOffset', {}),
 };
 let flashTimer = null;
+// Panel fijo: lo fijó el usuario, o está en Notas (donde se escribe mientras se trabaja en otra ventana)
+const pinnedNow = () => S.pinned || (S.tab === 'notes' && !S.notesFree);
 
 /* ================= ukuran & bentuk ================= */
 
@@ -83,7 +86,7 @@ function presentation() {
   return 'idle';
 }
 
-const panelHeight = () => ({ prayer: 204, quran: 400, music: 330, tasks: 330 }[S.tab] || 190);
+const panelHeight = () => ({ notes: 400, music: 330, tasks: 330 }[S.tab] || 190);
 
 function size(p = presentation()) {
   const sz = baseSize(p);
@@ -106,7 +109,7 @@ function baseSize(p) {
     case 'flash': {
       const k = S.flash.kind;
       if (SMALL_FLASH.includes(k)) return { w: 232, h: 24, r: 9, s: 7 };
-      const w = { track: 318, prayer: 318, task: 340, rain: 318, focusEnd: 360, charging: 300, device: 330 }[k] || 300;
+      const w = { track: 318, task: 340, rain: 318, focusEnd: 360, charging: 300, device: 330 }[k] || 300;
       return { w, h: k === 'charging' ? 58 : 60, r: 20, s: 10 };
     }
     default: {
@@ -145,11 +148,18 @@ function render(force) {
     const enter = key !== lastKey;
     const scroller = enter ? null : $('#content .scroll, #content .cards, #content .shelf');
     const keep = scroller ? scroller.scrollTop || scroller.scrollLeft : 0;
+    // Lo que se está escribiendo en Notas no pierde el cursor ni el scroll si el panel se reconstruye
+    const ae = document.activeElement;
+    const keepEl = !enter && ae?.dataset?.keep != null ? { id: ae.id, a: ae.selectionStart, b: ae.selectionEnd, top: ae.scrollTop } : null;
     lastKey = key;
     $('#content').innerHTML = `<div class="view ${viewClass(p)}${enter ? ' enter' : ''}">${build(p)}</div>`;
     const again = scroller && $('#content .scroll, #content .cards, #content .shelf');
     if (again && keep) { if (again.scrollHeight > again.clientHeight) again.scrollTop = keep; else again.scrollLeft = keep; }
-    afterBuild(p);
+    afterBuild(p, enter);
+    if (keepEl) {
+      const el = $('#' + keepEl.id);
+      if (el) { el.focus({ preventScroll: true }); try { el.setSelectionRange(keepEl.a, keepEl.b); } catch {} el.scrollTop = keepEl.top; }
+    }
   }
   live();
   // Area yang bisa diklik/hover (sisanya tembus ke app di belakang)
@@ -185,13 +195,13 @@ function build(p) {
   return `<span data-live="idle"></span>`;
 }
 
-function afterBuild(p) {
+function afterBuild(p, enter) {
   // Cermin: kamera mati kalau panel ditutup / pindah tab
   if (S.mirror?.stream && (p !== 'expanded' || S.tab !== 'home')) stopMirror();
   const v = $('#mirror');
   if (v && S.mirror?.stream && v.srcObject !== S.mirror.stream) v.srcObject = S.mirror.stream;
   if (p !== 'expanded') return;
-  if (S.tab === 'quran') scrollQuran(false);
+  if (S.tab === 'notes' && enter) $('#noteBody')?.focus();
   if (S.tab === 'home' && Date.now() - S.cal.at > 60000) loadCalendar();
   if (S.tab === 'music') { musicPoll(); lyrPaint(false); $('#musicQ')?.focus(); }
   if (S.tab === 'tasks') $('#taskIn')?.focus();
@@ -213,8 +223,6 @@ function flashHTML(f) {
     case 'track':
       return `${S.media?.art ? `<img class="badge" src="${esc(S.media.art)}" style="border-radius:9px;object-fit:cover" alt="">` : `<span class="badge">${IC.music}</span>`}
         <span class="txt"><b>${esc(S.media?.title)}</b><small>${esc(S.media?.artist)}</small></span><span class="eq on" style="--tint:${S.tint || '#fff'}"><i></i><i></i><i></i><i></i></span>`;
-    case 'prayer':
-      return `<span class="badge">${IC.moon}</span><span class="txt"><b>${f.soon ? L('{name} in 10 minutes', { name: esc(L(f.name)) }) : L('It’s time for {name}', { name: esc(L(f.name)) })}</b><small>${f.soon ? L('Get ready') : L('Click to dismiss')}</small></span><span class="mono" style="font-size:16px;font-weight:600">${f.time}</span>`;
     case 'task':
       return `<span class="badge" style="color:var(--mint)">${IC.bell}</span><span class="txt"><b>${esc(f.title)}</b><small>${L('Reminder · {time}', { time: esc(f.time) })}</small></span>
         <button class="cbtn" data-act="taskSnooze" data-id="${f.id}" title="${L('Snooze 10 minutes')}">${IC.clock}</button><button class="cbtn mint" data-act="taskDone" data-id="${f.id}" title="${L('Mark as done')}">${IC.check}</button>`;
@@ -270,7 +278,7 @@ function showFlash(f, seconds) {
 
 /* ---------- panel ---------- */
 
-const TABS = [['home', 'Home', 'home'], ['music', 'Music', 'music'], ['tasks', 'Tasks', 'tasks'], ['tray', 'Tray', 'tray'], ['clips', 'Clips', 'clips'], ['prayer', 'Prayer', 'moon'], ['quran', 'Quran', 'book']];
+const TABS = [['home', 'Home', 'home'], ['music', 'Music', 'music'], ['tasks', 'Tasks', 'tasks'], ['notes', 'Notes', 'notes'], ['tray', 'Tray', 'tray'], ['clips', 'Clips', 'clips']];
 
 function panelHTML() {
   const tabs = TABS.map(([k, label, ic]) => `<button class="tab ${S.tab === k ? 'on' : ''}" data-act="tab" data-tab="${k}" title="${L(label)}">${IC[ic]}${S.tab === k ? `<span>${L(label)}</span>` : ''}</button>`).join('');
@@ -285,9 +293,9 @@ function panelHTML() {
   const vol = S.audio ? `<span class="vol" title="${esc(S.audio.name)}"><button data-act="muteToggle" title="${S.audio.muted ? L('Unmute') : L('Mute')}">${spkIcon(S.audio)}</button>
     <span class="vtrack" id="volTrack" data-live="volLevel"></span></span><span class="sep"></span>` : '';
   return `<div class="top">${tabs}<span class="sp"></span>${vol}${timer}<span class="sep"></span>${wx}${batt}
-      <button class="ibtn ${S.pinned ? 'on' : ''}" data-act="pin" title="${S.pinned ? L('Unpin panel') : L('Keep panel open')}">${S.pinned ? IC.lock : IC.unlock}</button>
+      <button class="ibtn ${pinnedNow() ? 'on' : ''}" data-act="pin" title="${pinnedNow() ? L('Unpin panel') : L('Keep panel open')}">${pinnedNow() ? IC.lock : IC.unlock}</button>
       <button class="ibtn" data-act="gear" title="${L('Settings')}">${IC.gear}</button></div>
-    <div class="body">${({ home: homeHTML, music: musicHTML, tasks: tasksHTML, tray: trayHTML, prayer: prayerHTML, quran: quranHTML, clips: clipsHTML }[S.tab] || homeHTML)()}</div>
+    <div class="body">${({ home: homeHTML, music: musicHTML, tasks: tasksHTML, tray: trayHTML, notes: notesHTML, clips: clipsHTML }[S.tab] || homeHTML)()}</div>
     ${S.menu ? menuHTML() : ''}`;
 }
 
@@ -350,10 +358,6 @@ function agendaHTML() {
   const sel = S.calSel ? dayStart(S.calSel) : today;
   const end = +sel + 86400000;
   const rows = [];
-  if (+sel === +today) {
-    const n = Prayer.next(S.place, now);
-    if (n.date < end) rows.push({ color: 'var(--mint)', title: L(n.title), time: L('{time} · in {mins}', { time: hhmm(n.date, S.place.tz), mins: mins(n.date - now) }), at: +n.date });
-  }
   // Event kalender Windows yang nyentuh hari ini (acara seharian / lewat tengah malam ikut kehitung)
   for (const e of S.cal.events) {
     const until = e.start + Math.max(1, e.minutes) * 60000;
@@ -371,13 +375,16 @@ function agendaHTML() {
   return rows.slice(0, 4).map((r) => `<div class="ev ${r.late ? 'late' : r.done ? 'done' : ''}"><i style="background:${r.color}"></i><span>${esc(r.title)}</span><em class="mono">${r.time}</em></div>`).join('');
 }
 
+/** Ciudad del clima: toca para cambiarla (o volver a la ubicación automática). */
+const placeBtn = () => `<button class="place-btn" data-act="cityMenu" title="${S.autoPlace ? L('Current location') : L('Chosen city')}">${S.autoPlace ? `<span style="color:var(--mint);display:inline-flex">${IC.pin}</span>` : IC.pin} ${S.autoPlace && S.locating && !LS.get('autoPlace', null) ? L('Locating…') : esc(L(S.place.name))}</button>`;
+
 function wxCardHTML() {
   const w = S.weather;
-  if (!w) return `<div class="note"><span>${L('Loading weather…')}</span></div>`;
+  if (!w) return `<div class="note"><span>${L('Loading weather…')}</span></div>${placeBtn()}`;
   const hours = w.hours.filter((h) => h.time > Date.now()).slice(0, 4);
   return `<div class="wx" style="display:flex;align-items:center;gap:8px">${IC[wxIcon(w.code, w.day)]}<b>${Math.round(w.temp)}°</b></div>
     <small style="color:var(--dim);font-size:11.5px">${wxLabel(w.code)} · ${L('feels {n}°', { n: Math.round(w.feels) })}</small>
-    <small style="color:var(--faint);font-size:11px">${esc(L(S.place.name))}</small>
+    ${placeBtn()}
     <div class="wx-hours">${hours.map((h) => `<div>${hhmm(new Date(h.time), S.place.tz)}${IC[wxIcon(h.code, true)]}<b class="${h.rain >= 30 ? 'wet' : ''}">${h.rain >= 30 ? h.rain + '%' : Math.round(h.temp) + '°'}</b></div>`).join('')}</div>`;
 }
 
@@ -547,101 +554,35 @@ function checkTasks() {
   t.notified = true;
   saveTasks();
   chime([880, 1320]);
-  if (!S.pinned) S.expanded = false;
+  if (!pinnedNow()) S.expanded = false;
   showFlash({ kind: 'task', id: t.id, title: t.title, time: dueText(new Date(t.due)) }, 30);
 }
 
-/* ---------- Prayer ---------- */
+/* ---------- Ubicación (clima y hora) ---------- */
 
-function prayerHTML() {
-  return `<div class="col" style="width:262px;flex-direction:row;align-items:center;gap:16px" data-live="prTop"></div>
-    <div class="col" style="flex:1;margin-left:22px;gap:6px">
-      <div style="display:flex;justify-content:space-between;font-size:11px"><b>${L('Today')}</b><span style="color:var(--dim)" class="mono" data-live="prMarks"></span></div>
-      <div class="track" data-live="prTrack"></div>
-      <div class="chips"><button class="chip" data-act="cityMenu" title="${S.autoPlace ? L('Current location') : L('Chosen city')}">${S.autoPlace ? `<span style="color:var(--mint);display:inline-flex">${IC.pin}</span>` : IC.pin} ${S.autoPlace && S.locating && !LS.get('autoPlace', null) ? L('Locating…') : esc(L(S.place.name))} · ${S.place.zone}</button>
-        <span class="chip">${qiblaArrow()} ${L('Qibla')} ${Math.round(Prayer.qibla(S.place).deg)}° ${I18n.compass(Prayer.qibla(S.place).point)}</span>
-        <button class="chip" data-act="tab" data-tab="quran">${IC.book} ${L('Quran')}</button><span class="sp"></span>
-        <button class="chip" data-act="soundMenu">${IC.speaker} ${L({ adzan: 'Adzan', tone: 'Tone', silent: 'Silent' }[S.sound])} ${IC.chevron}</button></div>
-    </div>`;
-}
-
-const qiblaArrow = () => `<span style="display:inline-grid;rotate:${Prayer.qibla(S.place).deg}deg">${IC.north}</span>`;
-const mins = (ms) => { const m = Math.ceil(ms / 60000); return m >= 60 ? L('{h} hr {m} min', { h: Math.floor(m / 60), m: m % 60 }) : L('{m} min', { m }); };
-
-function lastPrayer(now) {
-  const done = Prayer.times(S.place, now).filter((t) => t.prayer && t.date <= now);
-  if (done.length) return done[done.length - 1].date;
-  return Prayer.times(S.place, new Date(+now - 86400000)).find((t) => t.key === 'isya').date;
-}
-
-function prTopHTML() {
-  const now = new Date(), n = Prayer.next(S.place, now), prev = lastPrayer(now);
-  const frac = Math.max(0, Math.min(1, (now - prev) / (n.date - prev)));
-  const C = 2 * Math.PI * 38, left = (n.date - now) / 1000;
-  const hijri = new Intl.DateTimeFormat(`${locale()}-u-ca-islamic-umalqura`, { day: 'numeric', month: 'long', year: 'numeric' }).format(now);
-  return `<div class="pr-ring"><svg viewBox="0 0 84 84"><circle cx="42" cy="42" r="38" stroke="rgba(255,255,255,.1)"/><circle cx="42" cy="42" r="38" stroke="var(--mint)" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - frac)}"/></svg>
-    <div><b>${clock(left)}</b><small>${L('left')}</small></div></div>
-    <div class="col" style="gap:2px"><span class="label">${L('Up next')}</span><span class="pr-next">${L(n.title)}</span>
-    <span class="mono" style="color:var(--dim);font-size:12px">${L('{time} · in {mins}', { time: hhmm(n.date, S.place.tz), mins: mins(n.date - now) })}</span>
-    <span style="color:var(--faint);font-size:11px;margin-top:4px">${hijri.replace(/ AH$/, '')} AH</span></div>`;
-}
-
-function prTrackHTML() {
-  const now = new Date(), all = Prayer.times(S.place, now), five = all.filter((t) => t.prayer), n = Prayer.next(S.place, now);
-  const start = +all[0].date - 1800000, end = +five[4].date + 3600000;
-  const x = (d) => `calc(26px + (100% - 52px) * ${Math.max(0, Math.min(1, (d - start) / (end - start)))})`;
-  return `<div class="ln"><i style="width:calc((100%) * ${Math.max(0, Math.min(1, (now - start) / (end - start)))})"></i></div>
-    ${five.map((t, i) => {
-      const cls = +t.date === +n.date ? 'next' : t.date <= now ? 'past' : '';
-      return `<span class="dot ${cls}" style="left:${x(t.date)}"></span><span class="lbl ${cls}" style="left:${x(t.date)};top:${i % 2 ? 0 : 48}px">${L(t.title)}<b>${hhmm(t.date, S.place.tz)}</b></span>`;
-    }).join('')}<span class="now" style="left:${x(now)}"></span>`;
-}
-
-let alarm = new Prayer.Alarm(S.place);
-alarm.check(new Date()); // yang udah lewat pas app baru nyala nggak dibunyiin
-
-/** Ganti tempat: jadwal sholat, kiblat & cuaca ikut. */
+/** Cambiar de lugar: el clima se vuelve a pedir. */
 function setPlace(p) {
   S.place = p;
-  alarm = new Prayer.Alarm(p);
-  alarm.check(new Date());
   loadWeather();
   render(true);
 }
 
-/** Mode Current location: tanya lokasi ke proses utama (Windows Location → cadangan IP). */
+/** Modo "Current location": se pide la ubicación al proceso principal (Windows Location → cadena de respaldo por IP). */
 async function locateUser() {
   if (!S.autoPlace || S.locating) return;
   S.locating = true;
   const r = await nusa.locate().catch(() => null);
   S.locating = false;
-  if (!S.autoPlace) return; // keburu pilih kota manual
+  if (!S.autoPlace) return; // se eligió una ciudad a mano mientras tanto
   if (!r) return render(true);
-  // Geser < ~3 km (WiFi kadang ngasih titik beda dikit) = masih di tempat yang sama: nama & jadwal nggak diganti-ganti
+  // Un cambio de menos de ~3 km (el WiFi a veces da un punto algo distinto) = mismo lugar: no se cambia el nombre
   const last = LS.get('autoPlace', null);
   const near = last && last.tz === r.tz && Math.abs(last.lat - r.lat) < 0.03 && Math.abs(last.lon - r.lon) < 0.03;
   if (!near) LS.set('autoPlace', r);
-  const p = Prayer.place(near ? last : r);
+  const p = Place.place(near ? last : r);
   if (p.name !== S.place.name || p.lat !== S.place.lat || p.lon !== S.place.lon || p.tz !== S.place.tz) setPlace(p);
   else render(true);
 }
-function checkPrayer() {
-  const e = alarm.check(new Date());
-  if (!e) return;
-  const time = hhmm(e.date, S.place.tz);
-  if (e.type === 'soon') { if (S.soon) showFlash({ kind: 'prayer', name: e.title, time, soon: true }, 6); return; }
-  if (S.sound !== 'silent' && S.media?.playing) nusa.media('pause');
-  playPrayerSound();
-  S.expanded = false;
-  showFlash({ kind: 'prayer', name: e.title, time, soon: false }, 45);
-}
-
-function playPrayerSound() {
-  stopPrayerSound();
-  if (S.sound === 'adzan') { const a = $('#adhan'); a.currentTime = 0; a.play().catch(() => {}); }
-  else if (S.sound === 'tone') chime([660, 990, 1320]);
-}
-const stopPrayerSound = () => { const a = $('#adhan'); a.pause(); };
 
 /** Bunyi pengingat kecil, dibikin langsung (nggak perlu file suara). */
 function chime(freqs) {
@@ -657,67 +598,61 @@ function chime(freqs) {
   } catch {}
 }
 
-/* ---------- Quran ---------- */
+/* ---------- Notas ---------- */
+// Pega el texto que estás estudiando, ponle un título y consúltalo mientras lees en Word o PDF.
+// Todo se guarda en este equipo (localStorage de la app); nada sale a internet.
 
-const QFONTS = ['Scheherazade New', 'Amiri Quran'];
-const RECITERS = [['ar.alafasy', 'Mishary Alafasy'], ['ar.husary', 'Mahmoud Al-Husary'], ['ar.minshawi', 'Al-Minshawi'], ['ar.mahermuaiqly', 'Maher Al-Muaiqly']];
+let noteSaveTimer = null, noteAskTimer = null;
+function saveNotes() {
+  clearTimeout(noteSaveTimer); noteSaveTimer = null;
+  try { localStorage.setItem('nusa.notes', JSON.stringify(S.notes)); S.noteErr = false; } catch { S.noteErr = true; }
+  const meta = $('#noteMeta');
+  if (meta) meta.innerHTML = noteMetaHTML();
+}
+const saveNotesSoon = () => { clearTimeout(noteSaveTimer); noteSaveTimer = setTimeout(saveNotes, 400); };
+const curNote = () => S.notes.find((n) => n.id === S.noteSel) || null;
 
-async function loadQuran() {
-  if (S.q.book) return;
-  S.q.book = JSON.parse(await nusa.asset('quran.json'));
-  if (S.expanded && S.tab === 'quran') render(true);
+const noteWhen = (n) => { const d = new Date(n.updated); return d.toDateString() === new Date().toDateString() ? hhmm(d) : d.toLocaleDateString(locale(), { day: 'numeric', month: 'short' }); };
+
+function noteMetaHTML() {
+  const n = curNote();
+  if (!n) return '';
+  if (S.noteErr) return `<span style="color:var(--late)">${L('Could not save — storage is full')}</span>`;
+  const st = Notes.stats(n.body);
+  return `${L('{n} words', { n: st.words })} · ${L('{n} characters', { n: st.chars })}`;
 }
 
-function quranHTML() {
-  const b = S.q.book;
-  if (!b) { loadQuran(); return `<div class="note"><span>${L('Loading Quran…')}</span></div>`; }
-  const s = b.surahs[S.q.surah - 1];
-  const mark = S.q.mark;
-  const markS = mark && b.surahs[mark.s - 1];
-  const tr = S.q.english ? 2 : 1;
-  return `<div class="col" style="flex:1;gap:8px;--qfont:'${S.q.font}'">
-    <div class="chips"><button class="surah" data-act="surahMenu"><em>${s.n}</em>${esc(s.tr)} ${IC.chevron}</button>
-      <span style="color:var(--dim);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(s.en)} · ${L('{n} verses', { n: s.v.length })} · ${L(s.t === 'Meccan' ? 'Makkah' : 'Madinah')}</span><span class="sp"></span>
-      ${markS ? `<button class="chip" data-act="goMark">${IC.bookmark} ${esc(markS.tr)} ${mark.a}</button>` : ''}
-      <span style="font-family:var(--qfont);font-size:22px;white-space:nowrap">${esc(s.ar)}</span>
-      <button class="cbtn mint" data-act="recite" title="${L('Listen')}">${S.reciting && !$('#recite').paused ? IC.pause : IC.play}</button>
-      ${S.reciting ? `<button class="cbtn" data-act="reciteStop" title="${L('Stop')}">${IC.stop}</button>` : ''}
-      <button class="cbtn" data-act="qMenu" title="${L('Font & reciter')}" style="font-weight:700;font-size:12px">Aa</button>
-      <button class="chip ${S.q.english ? '' : 'on'}" data-act="qLang" data-en="0">ID</button><button class="chip ${S.q.english ? 'on' : ''}" data-act="qLang" data-en="1">EN</button>
-      <button class="cbtn" data-act="surahGo" data-d="-1" ${s.n === 1 ? 'disabled style="opacity:.3"' : ''}>${IC.left}</button><button class="cbtn" data-act="surahGo" data-d="1" ${s.n === 114 ? 'disabled style="opacity:.3"' : ''}>${IC.right}</button></div>
-    <div class="scroll" id="qScroll">${s.n !== 1 && s.n !== 9 ? `<div class="bism" id="ayah-0">${esc(b.bismillah)}</div>` : ''}
-      ${s.v.map((v, i) => {
-        const n = i + 1, marked = mark && mark.s === s.n && mark.a === n, live = S.reciting && S.reciting.s === s.n && S.reciting.a === n;
-        return `<div class="ayah ${marked ? 'mark' : ''} ${live ? 'live' : ''}" id="ayah-${n}" data-act="mark" data-a="${n}" title="${L('Click to mark as last read')}">
-          <div class="num"><span>${marked ? IC.bookmark : n}</span><button data-act="reciteFrom" data-a="${n}" title="${L('Listen from this verse')}">${live ? IC.wave : IC.play}</button></div>
-          <div style="flex:1"><div class="ar">${esc(v[0])}</div><div class="tr">${esc(v[tr])}</div></div></div>`;
-      }).join('')}</div></div>`;
+function noteListHTML() {
+  const list = Notes.search(Notes.sort(S.notes), S.noteQuery);
+  if (!list.length) return `<div class="note"><span>${S.noteQuery ? L('No notes match.') : ''}</span></div>`;
+  return list.map((n) => {
+    const pre = Notes.preview(n);
+    return `<button class="n-item ${n.id === S.noteSel ? 'on' : ''}" data-act="noteOpen" data-id="${n.id}"><b>${esc(Notes.label(n) || L('Untitled note'))}</b>
+      <small><span class="mono">${noteWhen(n)}</span>${pre ? ' · ' + esc(pre) : ''}</small></button>`;
+  }).join('');
 }
 
-function scrollQuran(smooth, ayah) {
-  const target = ayah ?? (S.q.mark && S.q.mark.s === S.q.surah ? S.q.mark.a : 0);
-  const el = $(`#ayah-${target}`) || $('#ayah-1');
-  if (el) el.scrollIntoView({ block: target ? 'center' : 'start', behavior: smooth ? 'smooth' : 'auto' });
+function noteEditorHTML(n) {
+  const ask = S.noteAsk === n.id;
+  // El salto de línea tras <textarea> es obligatorio: el navegador descarta el primero (así no se pierde uno del texto)
+  return `<input id="noteTitle" class="n-title" data-keep value="${esc(n.title)}" placeholder="${L('Title')}" autocomplete="off" spellcheck="false">
+    <textarea id="noteBody" class="n-body" data-keep placeholder="${L('Paste or write here…')}">\n${esc(n.body)}</textarea>
+    <div class="n-foot"><span id="noteMeta">${noteMetaHTML()}</span><span class="sp"></span>
+      <button class="chip" data-act="noteCopy">${IC.clips} ${S.noteCopied ? L('Copied') : L('Copy')}</button>
+      <button class="chip ${ask ? 'warn' : ''}" data-act="noteDel">${IC.x} ${ask ? L('Click again to delete') : L('Delete')}</button></div>`;
 }
 
-function globalAyah(s, a) { return S.q.book.surahs.slice(0, s - 1).reduce((n, x) => n + x.v.length, 0) + a; }
-
-function recite(s, a) {
-  if (S.media?.playing) nusa.media('pause');
-  S.reciting = { s, a };
-  const audio = $('#recite');
-  audio.src = `https://cdn.islamic.network/quran/audio/128/${LS.get('reciter', 'ar.alafasy')}/${globalAyah(s, a)}.mp3`;
-  audio.play().catch(() => {});
-  if (S.expanded && S.tab === 'quran') { render(true); scrollQuran(true, a); }
+function notesHTML() {
+  if (!curNote() && S.notes.length) S.noteSel = Notes.sort(S.notes)[0].id;
+  const n = curNote();
+  return `<div class="notes">
+    <div class="n-side">
+      <div class="n-bar"><div class="field">${IC.search}<input id="noteQ" placeholder="${L('Search notes…')}" value="${esc(S.noteQuery)}" autocomplete="off" spellcheck="false"></div>
+        <button class="cbtn mint" data-act="noteNew" title="${L('New note')}">${IC.plus}</button></div>
+      <div class="scroll" id="noteList">${noteListHTML()}</div></div>
+    <div class="n-main">${n ? noteEditorHTML(n)
+      : `<div class="note">${IC.notes}<b>${L('No notes yet')}</b><span>${L('Create one to paste the text you are studying.')}</span><button class="chip on" data-act="noteNew">${IC.plus} ${L('New note')}</button></div>`}</div></div>`;
 }
-
-$('#recite').addEventListener('ended', () => {
-  const r = S.reciting;
-  if (!r) return;
-  const count = S.q.book.surahs[r.s - 1].v.length;
-  if (r.a >= count) { S.reciting = null; return S.expanded && render(true); }
-  recite(r.s, r.a + 1);
-});
 
 /* ---------- Clips ---------- */
 
@@ -780,12 +715,7 @@ function menuHTML() {
   const item = (label, act, data, on) => `<button class="${on ? 'on' : ''}" data-act="${act}" ${Object.entries(data).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ')}>${esc(label)}</button>`;
   let body = '';
   if (m.type === 'city') body = item(S.autoPlace ? (S.locating ? L('Current location · locating…') : L('Current location · {name}', { name: L(S.place.name) })) : L('Current location'), 'cityAuto', {}, S.autoPlace)
-    + `<div class="h">${L('Cities')}</div>` + Prayer.CITIES.map((c) => item(`${c.name} · ${c.zone}`, 'city', { c: c.name }, !S.autoPlace && c.name === S.place.name)).join('');
-  if (m.type === 'sound') body = [['adzan', 'Adzan'], ['tone', 'Tone'], ['silent', 'Silent']].map(([k, l]) => item(L(l), 'sound', { s: k }, S.sound === k)).join('')
-    + `<div class="h"></div>` + item(L('Remind me 10 minutes before'), 'soonToggle', {}, S.soon) + item(L('Stop sound'), 'soundStop', {}, false);
-  if (m.type === 'surah') body = S.q.book.surahs.map((s) => item(`${s.n}. ${s.tr} · ${s.en}`, 'surah', { n: s.n }, s.n === S.q.surah)).join('');
-  if (m.type === 'q') body = `<div class="h">${L('Arabic font')}</div>` + QFONTS.map((f) => item(f, 'qFont', { f }, S.q.font === f)).join('')
-    + `<div class="h">${L('Reciter')}</div>` + RECITERS.map(([id, n]) => item(n, 'reciter', { r: id }, LS.get('reciter', 'ar.alafasy') === id)).join('');
+    + `<div class="h">${L('Cities')}</div>` + Place.CITIES.map((c) => item(`${c.name} · ${c.zone}`, 'city', { c: c.name }, !S.autoPlace && c.name === S.place.name)).join('');
   if (m.type === 'lyrics') body = `<div class="h">${L('Show lyrics in the notch')}</div>` + LYR_MODES.map(([k, l]) => item(L(l), 'lyrMode', { m: k }, k === S.lyrMode)).join('');
   if (m.type === 'theme') body = BUILTIN_THEMES.map((t) => item(L(t.name), 'theme', { id: t.id }, t.id === S.theme)).join('');
   if (m.type === 'lang') body = Object.entries(I18n.LANGS).map(([k, name]) => item(name, 'lang', { l: k }, k === I18n.lang)).join('');
@@ -804,7 +734,7 @@ function openMenu(type, el, extra = {}) {
   // Ukur tinggi dropdown yang beneran, terus panjangin panel segitu
   const el2 = $('.menu');
   if (el2) { S.menu.h = el2.offsetHeight; render(); }
-  if (type === 'surah' || type === 'theme') $('.menu .on')?.scrollIntoView({ block: 'center' });
+  if (type === 'theme' || type === 'city') $('.menu .on')?.scrollIntoView({ block: 'center' });
 }
 
 /* ================= cuaca ================= */
@@ -861,7 +791,7 @@ function finishFocus() {
   S.focus = null;
   if (f.phase === 'focus') LS.set(todayKey(), focusToday() + 1);
   chime(f.phase === 'focus' ? [523, 659, 784] : [784, 659]);
-  if (!S.pinned) S.expanded = false;
+  if (!pinnedNow()) S.expanded = false;
   showFlash({ kind: 'focusEnd', rest: f.phase === 'rest', title: f.title }, 60);
 }
 function startTimer(m) {
@@ -996,8 +926,7 @@ const LIVE = {
   volLevel: () => S.audio ? `<i style="width:${(S.audio.muted ? 0 : S.audio.vol) * 100}%"></i>` : '',
   volFlash: volFlashHTML, lyric: lyricHTML,
   homeLyric: () => { const l = lyrLines() && lyrIdx >= 0 ? lyricLine() : null; return l ? `<span data-i="${l.i}" dir="auto">${esc(l.text)}</span>` : ''; },
-  agenda: agendaHTML, wxCard: wxCardHTML, prTop: prTopHTML, prTrack: prTrackHTML,
-  prMarks: () => { const t = Prayer.times(S.place, new Date()); return L('Imsak {a} · Sunrise {b}', { a: hhmm(t[0].date, S.place.tz), b: hhmm(t[2].date, S.place.tz) }); },
+  agenda: agendaHTML, wxCard: wxCardHTML,
 };
 
 const mediaPos = () => { const m = S.media; return (m?.position || 0) + (m?.playing ? (Date.now() - m.at) / 1000 : 0); };
@@ -1009,18 +938,16 @@ function live() {
   }
 }
 
-/** Notch kosong: gantian cuaca, jam, sholat berikutnya tiap 5 detik. */
+/** Notch vacío: alterna clima y hora cada 5 segundos. */
 let idleStep = -1;
 function idleHTML() {
-  const items = [...(S.weather ? ['wx'] : []), 'clock', 'prayer'];
+  const items = [...(S.weather ? ['wx'] : []), 'clock'];
   const step = Math.floor(Date.now() / 5000);
   const k = items[step % items.length];
   const anim = step !== idleStep ? ' style="animation:morphIn .4s var(--soft) both;display:inline-flex;gap:5px;align-items:center"' : ' style="display:inline-flex;gap:5px;align-items:center"';
   idleStep = step;
   if (k === 'wx') return `<span${anim}>${IC[wxIcon(S.weather.code, S.weather.day)]}<span class="mono">${Math.round(S.weather.temp)}°</span></span>`;
-  if (k === 'clock') return `<span${anim}><span style="color:var(--dim)">${IC.clock}</span><span class="mono">${hhmm(new Date())}</span></span>`;
-  const n = Prayer.next(S.place, new Date());
-  return `<span${anim}><span style="color:var(--mint)">${IC.moonStar}</span><span class="mono">${L(n.title)} ${hhmm(n.date, S.place.tz)}</span></span>`;
+  return `<span${anim}><span style="color:var(--dim)">${IC.clock}</span><span class="mono">${hhmm(new Date())}</span></span>`;
 }
 
 /* ================= kejadian ================= */
@@ -1029,7 +956,7 @@ let closeTimer = null;
 // Minggir buat toolbar lain di tengah atas (Windows): memudar & tembus klik, pop-up penting tetap muncul
 nusa.on('yield', (on) => {
   S.yielded = on;
-  if (on) { S.hover = false; if (!S.pinned) S.expanded = false; }
+  if (on) { S.hover = false; if (!pinnedNow()) S.expanded = false; }
   $('#island').classList.toggle('yield', on && !S.flash);
   render();
 });
@@ -1037,13 +964,13 @@ nusa.on('yield', (on) => {
 nusa.on('hover', (over) => {
   S.hover = over;
   clearTimeout(closeTimer);
-  if (!over && S.expanded && !S.pinned && !S.menu) closeTimer = setTimeout(() => { S.expanded = false; render(); }, 250);
+  if (!over && S.expanded && !pinnedNow() && !S.menu) closeTimer = setTimeout(() => { S.expanded = false; render(); }, 250);
   render();
 });
 
 nusa.on('open-panel', () => { S.expanded = true; nusa.focus(); render(true); });
 // Impor tema dari klik-kanan notch / menu tray (dialognya jalan di proses utama)
-window.addEventListener('blur', () => { if (S.expanded && !S.pinned && !S.menu) { S.expanded = false; render(); } });
+window.addEventListener('blur', () => { if (S.expanded && !pinnedNow() && !S.menu) { S.expanded = false; render(); } });
 
 nusa.on('media', (st) => {
   const before = S.media;
@@ -1080,7 +1007,7 @@ nusa.on('audio', (a) => {
   S.audio = a;
   if (!a) return render(lastKey.startsWith('x:'));
   const changed = before && before.id === a.id && (Math.abs(before.vol - a.vol) > 0.004 || before.muted !== a.muted);
-  if (changed && !S.expanded && !['prayer', 'task', 'focusEnd', 'device'].includes(S.flash?.kind)) showFlash({ kind: 'volume', level: a.vol, muted: a.muted }, 1.6);
+  if (changed && !S.expanded && !['task', 'focusEnd', 'device'].includes(S.flash?.kind)) showFlash({ kind: 'volume', level: a.vol, muted: a.muted }, 1.6);
   if (S.expanded && (!before || before.muted !== a.muted || before.id !== a.id)) render(true);
   else live();
 });
@@ -1213,6 +1140,16 @@ function computeTint(src) {
 }
 
 document.addEventListener('input', (e) => {
+  if (e.target.id === 'noteTitle' || e.target.id === 'noteBody') {
+    const n = curNote();
+    if (!n) return;
+    n[e.target.id === 'noteTitle' ? 'title' : 'body'] = e.target.value;
+    n.updated = Date.now();
+    saveNotesSoon();
+    const meta = $('#noteMeta'); if (meta) meta.innerHTML = noteMetaHTML();
+    const list = $('#noteList'); if (list) list.innerHTML = noteListHTML();
+  }
+  if (e.target.id === 'noteQ') { S.noteQuery = e.target.value; const list = $('#noteList'); if (list) list.innerHTML = noteListHTML(); }
   if (e.target.id === 'musicQ') { S.music.query = e.target.value; musicSearch(); }
   if (e.target.id === 'taskIn') {
     S.taskText = e.target.value;
@@ -1220,8 +1157,15 @@ document.addEventListener('input', (e) => {
     $('#taskPreview').innerHTML = S.taskText && due ? `<span class="chip on">${IC.bell}${dueText(new Date(due))}</span>` : '';
   }
 });
+document.addEventListener('mousedown', (e) => { if (e.target.dataset?.keep != null || e.target.id === 'noteQ') nusa.focus(); });
+// El autoguardado espera 400 ms: se vacía al perder el foco o cerrar
+window.addEventListener('blur', () => { if (noteSaveTimer) saveNotes(); });
+window.addEventListener('pagehide', () => { if (noteSaveTimer) saveNotes(); });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.id === 'taskIn') addTask();
+  if (e.key === 'Enter' && e.target.id === 'noteTitle') { e.preventDefault(); $('#noteBody')?.focus(); }
+  // Escribiendo en Notas, Esc solo suelta el cursor: no cierra el panel de golpe
+  if (e.key === 'Escape' && e.target.dataset?.keep != null) return e.target.blur();
   if (e.key === 'Escape') { if (S.menu) { S.menu = null; render(true); } else if (S.expanded) { S.expanded = false; render(); } }
 });
 
@@ -1231,7 +1175,6 @@ document.addEventListener('click', (e) => {
   if (!el) {
     // Klik notch kecil: buka panel
     if (!S.expanded && e.target.closest('#island')) {
-      if (S.flash?.kind === 'prayer') { stopPrayerSound(); S.flash = null; return render(); }
       if (S.flash?.kind === 'task') { S.flash = null; S.tab = 'tasks'; }
       S.expanded = true; nusa.focus(); render(true);
     }
@@ -1240,8 +1183,8 @@ document.addEventListener('click', (e) => {
   const d = el.dataset;
   const task = () => S.tasks.find((t) => t.id === d.id);
   const A = {
-    tab: () => { S.tab = d.tab; LS.set('tab', S.tab); S.menu = null; render(true); },
-    pin: () => { S.pinned = !S.pinned; render(true); },
+    tab: () => { if (noteSaveTimer) saveNotes(); if (d.tab === 'notes' && S.tab !== 'notes') S.notesFree = false; S.tab = d.tab; LS.set('tab', S.tab); S.menu = null; render(true); },
+    pin: () => { if (pinnedNow()) { S.pinned = false; S.notesFree = true; } else S.pinned = true; render(true); },
     gear: async () => openMenu('gear', el, { login: await nusa.loginItem() }),
     login: async () => { await nusa.loginItem(!S.menu?.login); S.menu = null; render(true); },
     quit: () => window.close(),
@@ -1292,27 +1235,35 @@ document.addEventListener('click', (e) => {
     focus: () => startFocus(), break: () => startBreak(), focusStop: () => { clearTimeout(focusDone); S.focus = null; render(true); },
     focusTask: () => startFocus(25, task()),
     dismiss: () => { S.flash = null; render(); },
-    cityMenu: () => openMenu('city', el), soundMenu: () => openMenu('sound', el),
-    city: () => { S.autoPlace = false; LS.set('city', d.c); S.menu = null; setPlace(Prayer.city(d.c)); },
+    cityMenu: () => openMenu('city', el),
+    city: () => { S.autoPlace = false; LS.set('city', d.c); S.menu = null; setPlace(Place.city(d.c)); },
     cityAuto: () => { S.autoPlace = true; LS.set('city', 'auto'); S.menu = null; render(true); locateUser(); },
-    sound: () => { S.sound = d.s; LS.set('sound', d.s); S.menu = null; render(true); playPrayerSound(); setTimeout(stopPrayerSound, 4000); },
-    soonToggle: () => { S.soon = !S.soon; LS.set('soon', S.soon); S.menu = null; render(true); },
-    soundStop: () => { stopPrayerSound(); S.menu = null; render(true); },
-    surahMenu: () => openMenu('surah', el), qMenu: () => openMenu('q', el),
-    surah: () => { S.q.surah = +d.n; LS.set('qSurah', S.q.surah); S.menu = null; render(true); scrollQuran(false, 0); },
-    surahGo: () => { S.q.surah = Math.min(114, Math.max(1, S.q.surah + +d.d)); LS.set('qSurah', S.q.surah); render(true); scrollQuran(false, 0); },
-    qLang: () => { S.q.english = d.en === '1'; LS.set('qEnglish', S.q.english); const top = $('#qScroll')?.scrollTop; render(true); if ($('#qScroll')) $('#qScroll').scrollTop = top; },
-    qFont: () => { S.q.font = d.f; LS.set('qFont', d.f); S.menu = null; render(true); },
-    reciter: () => { LS.set('reciter', d.r); S.menu = null; if (S.reciting) recite(S.reciting.s, S.reciting.a); else render(true); },
-    mark: () => { S.q.mark = { s: S.q.surah, a: +d.a }; LS.set('qMark', S.q.mark); const top = $('#qScroll').scrollTop; render(true); $('#qScroll').scrollTop = top; },
-    goMark: () => { S.q.surah = S.q.mark.s; LS.set('qSurah', S.q.surah); render(true); scrollQuran(true, S.q.mark.a); },
-    recite: () => {
-      const a = $('#recite');
-      if (S.reciting) { a.paused ? a.play() : a.pause(); return render(true); }
-      recite(S.q.surah, S.q.mark && S.q.mark.s === S.q.surah ? S.q.mark.a : 1);
+    noteNew: () => {
+      const n = Notes.make();
+      S.notes.push(n); S.noteSel = n.id; S.noteQuery = ''; S.noteAsk = null; LS.set('noteSel', n.id);
+      saveNotes(); render(true); $('#noteTitle')?.focus();
     },
-    reciteFrom: () => { e.stopPropagation(); recite(S.q.surah, +d.a); },
-    reciteStop: () => { $('#recite').pause(); S.reciting = null; render(true); },
+    noteOpen: () => { if (noteSaveTimer) saveNotes(); S.noteSel = d.id; S.noteAsk = null; LS.set('noteSel', d.id); render(true); },
+    noteCopy: () => {
+      const n = curNote();
+      if (!n) return;
+      nusa.copy([n.title.trim(), n.body].filter(Boolean).join('\n\n'));
+      S.noteCopied = true; render(true);
+      setTimeout(() => { S.noteCopied = false; if (S.expanded && S.tab === 'notes') render(true); }, 1200);
+    },
+    noteDel: () => {
+      const n = curNote();
+      if (!n) return;
+      // Dos toques para borrar: el primero pide confirmar (se cancela solo a los 3 segundos)
+      if (S.noteAsk !== n.id) {
+        S.noteAsk = n.id; render(true);
+        clearTimeout(noteAskTimer); noteAskTimer = setTimeout(() => { S.noteAsk = null; if (S.expanded && S.tab === 'notes') render(true); }, 3000);
+        return;
+      }
+      S.notes = S.notes.filter((x) => x.id !== n.id); S.noteAsk = null;
+      S.noteSel = Notes.sort(S.notes)[0]?.id ?? null; LS.set('noteSel', S.noteSel);
+      saveNotes(); render(true);
+    },
     copy: () => { nusa.copy(S.clips[+d.i]); S.copied = +d.i; render(true); setTimeout(() => { S.copied = null; render(true); }, 1200); },
   };
   A[d.act]?.();
@@ -1346,7 +1297,6 @@ loadCalendar();
 setInterval(loadCalendar, 5 * 60000);
 
 setInterval(live, 1000);
-setInterval(checkPrayer, 15000);
 setTimeout(() => { checkTasks(); setInterval(checkTasks, 10000); }, 3000);
 setInterval(loadWeather, 15 * 60000);
 loadWeather();
@@ -1357,4 +1307,4 @@ render(true);
 nusa.lyrics(S.lyrMode !== 'off');
 
 // Pengait buat tes otomatis (dipakai mode potret pas development)
-window.__nusa = { S, I18n, render, showFlash, startFocus, startTimer, recite, loadQuran, applyTheme, BUILTIN_THEMES, lyrTick, lyricLine };
+window.__nusa = { S, I18n, render, showFlash, startFocus, startTimer, applyTheme, BUILTIN_THEMES, lyrTick, lyricLine };

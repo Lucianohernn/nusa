@@ -4,13 +4,21 @@
 (function (root) {
   const ES = {
     // Pestañas
-    'Home': 'Inicio', 'Music': 'Música', 'Tasks': 'Tareas', 'Tray': 'Bandeja', 'Clips': 'Copiados', 'Prayer': 'Oración', 'Quran': 'Corán',
+    'Home': 'Inicio', 'Music': 'Música', 'Tasks': 'Tareas', 'Notes': 'Notas', 'Tray': 'Bandeja', 'Clips': 'Copiados',
+
+    // Notas
+    'Title': 'Título', 'Paste or write here…': 'Pega o escribe aquí…', 'Search notes…': 'Buscar notas…',
+    'New note': 'Nueva nota', 'No notes yet': 'Aún no hay notas', 'Create one to paste the text you are studying.': 'Crea una para pegar el texto que estás estudiando.',
+    'No notes match.': 'Ninguna nota coincide.', 'Untitled note': 'Nota sin título',
+    '{n} words': '{n} palabras', '{n} characters': '{n} caracteres',
+    'Could not save — storage is full': 'No se pudo guardar: no hay espacio',
+    'Copy': 'Copiar', 'Copied': 'Copiado', 'Delete': 'Eliminar', 'Click again to delete': 'Toca otra vez para eliminar',
 
     // Avisos emergentes
-    '{name} in 10 minutes': '{name} en 10 minutos',
-    'It’s time for {name}': 'Es hora de {name}',
-    'Get ready': 'Prepárate',
-    'Click to dismiss': 'Haz clic para cerrar',
+
+
+
+
     'Reminder · {time}': 'Recordatorio · {time}',
     'Snooze 10 minutes': 'Posponer 10 minutos',
     'Mark as done': 'Marcar como hecha',
@@ -111,23 +119,23 @@
     'Current location': 'Ubicación actual',
     'Chosen city': 'Ciudad elegida',
     'Locating…': 'Ubicando…',
-    'Qibla': 'Qibla',
-    'Adzan': 'Adhan',
-    'Tone': 'Tono',
-    'Silent': 'Silencio',
+
+
+
+
     'left': 'restante',
-    'Sunrise': 'Amanecer',
-    'Imsak {a} · Sunrise {b}': 'Imsak {a} · Amanecer {b}',
+
+
 
     // Corán
-    'Loading Quran…': 'Cargando el Corán…',
-    '{n} verses': '{n} versículos',
-    'Makkah': 'La Meca',
-    'Madinah': 'Medina',
+
+
+
+
     'Listen': 'Escuchar',
-    'Font & reciter': 'Fuente y recitador',
-    'Click to mark as last read': 'Haz clic para marcar como última lectura',
-    'Listen from this verse': 'Escuchar desde este versículo',
+
+
+
 
     // Copiados y bandeja
     'Text you copy will appear here': 'El texto que copies aparecerá aquí',
@@ -145,10 +153,10 @@
     'Current location · locating…': 'Ubicación actual · ubicando…',
     'Current location · {name}': 'Ubicación actual · {name}',
     'Cities': 'Ciudades',
-    'Remind me 10 minutes before': 'Avisarme 10 minutos antes',
-    'Stop sound': 'Detener sonido',
-    'Arabic font': 'Fuente árabe',
-    'Reciter': 'Recitador',
+
+
+
+
     'Show lyrics in the notch': 'Mostrar la letra en el notch',
     'Always': 'Siempre',
     'On hover': 'Al pasar el cursor',

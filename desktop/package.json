@@ -8,13 +8,12 @@
   "license": "MIT",
   "main": "main.js",
   "scripts": {
-    "assets": "node scripts/assets.js",
-    "start": "npm run assets && electron .",
+    "start": "electron .",
     "test": "node test/run.js",
-    "dist:win": "npm run assets && electron-builder --win nsis portable --x64",
-    "dist:win:portable": "npm run assets && electron-builder --win portable --x64",
-    "dist:linux": "npm run assets && electron-builder --linux AppImage deb --x64",
-    "dist:mac": "npm run assets && electron-builder --mac dmg zip --x64 --arm64"
+    "dist:win": "electron-builder --win nsis portable --x64",
+    "dist:win:portable": "electron-builder --win portable --x64",
+    "dist:linux": "electron-builder --linux AppImage deb --x64",
+    "dist:mac": "electron-builder --mac dmg zip --x64 --arm64"
   },
   "devDependencies": {
     "electron": "45.1.0",

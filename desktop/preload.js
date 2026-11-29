@@ -18,7 +18,6 @@ contextBridge.exposeInMainWorld('nusa', {
   locate: () => ipcRenderer.invoke('locate'),
   calendarSettings: () => ipcRenderer.send('calendar-settings'),
   senandung: (method, route, body) => ipcRenderer.invoke('senandung', method, route, body),
-  asset: (name) => ipcRenderer.invoke('asset', name),
   // Rak: path file yang di-drop (Electron baru nggak ngasih File.path lagi), info/ikon, buka, seret keluar
   filePath: (file) => { try { return webUtils.getPathForFile(file); } catch { return ''; } },
   fileInfo: (p) => ipcRenderer.invoke('file-info', p),

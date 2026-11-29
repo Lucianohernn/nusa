@@ -145,11 +145,6 @@ ipcMain.handle('senandung', (_e, method, route, body) => new Promise((resolve) =
   req.end();
 }));
 
-// Aset bawaan (data Quran) dibaca lewat sini; fetch file:// nggak jalan di halaman
-ipcMain.handle('asset', (_e, name) => {
-  if (!/^[a-z0-9.-]+\.json$/i.test(name)) return null;
-  return fs.readFileSync(path.join(__dirname, 'app', 'assets', name), 'utf8');
-});
 ipcMain.on('media-cmd', (_e, cmd) => media.command(cmd));
 // Lirik baru dicari setelah halaman bilang fiturnya nyala (menu gear › Lyrics bukan Off)
 ipcMain.on('lyrics', (_e, on) => lyrics.enable(!!on));
